@@ -72,6 +72,12 @@ content for Steam and asset-store submissions.
 
 Open `index.html` in a browser (or use the GitHub Pages demo), drop a PNG, adjust, export GLB.
 
+## Roadmap
+
+- **Bones — in development.** The models are built from a 2D silhouette, so the tool can find the parts (head, ears, arms…) and generate bones automatically. A first experiment already poses a bunny. A Rig tab for adjusting the joints by hand is planned.
+- **Posing and simple motion.** Once bones land: pose checks, then a small motion sequencer, so a drawing can leave the tool as an animated game asset.
+- **Texture painting — just an idea.** Painting on the model would take a proper drawing tool, so this one is an idea for later, not a promise.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
