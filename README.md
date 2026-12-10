@@ -35,8 +35,8 @@ content for Steam and asset-store submissions.
 | Sample | Input | Notes |
 | --- | --- | --- |
 | Mokoneko | built-in sample | The default cat, drawn from simple shapes |
-| Usagi (bunny) | `samples/usagi_front.png` + `samples/usagi_rear.png` | Sphere shape, with a dedicated back illustration |
-| Neko Coin | `samples/neko_coin.png` | A 200×200 px icon, Dice shape + metal material |
+| Usagi (bunny) | `usagi_front.png` + `usagi_rear.png` | Sphere shape, with a dedicated back illustration |
+| Neko Coin | `neko_coin.png` | A 200×200 px icon, Dice shape + metal material |
 
 ## How to use
 
