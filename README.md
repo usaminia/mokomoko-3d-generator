@@ -16,6 +16,17 @@ deterministic program — no 3D generation AI, no hallucinated details. What you
 is what you get, which also means the output can be honestly declared as non-AI
 content for Steam and asset-store submissions.
 
+## Gallery
+
+<p>
+  <img src="usagi_front.png" width="200" alt="Usagi — front illustration">
+  <img src="usagi_rear.png" width="200" alt="Usagi — back illustration">
+  <img src="neko_coin.png" width="200" alt="Neko Coin — 200x200 game icon">
+</p>
+
+Sample inputs: the Usagi (front and back illustrations) and the Neko Coin.
+Drawings like these are what the tool turns into models — see the live demo.
+
 ## What it does
 
 - **PNG in, GLB out** — silhouette, colors and shading are taken from your illustration
