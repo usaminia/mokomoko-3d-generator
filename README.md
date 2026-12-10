@@ -20,13 +20,20 @@ content for Steam and asset-store submissions.
 
 <p>
   <img width="669" height="400" alt="demo_image_mokoneko_01" src="https://github.com/user-attachments/assets/7cdc37cc-42c7-4950-9017-a5976d301fb9" />
+  
   <img src="usagi_front.png" width="200" alt="Usagi — front illustration">
   <img src="usagi_rear.png" width="200" alt="Usagi — back illustration">
-    <img width="669" height="400" alt="demo_image_usagi_03" src="https://github.com/user-attachments/assets/9b611344-d45e-40d6-9159-bedde5878515" />
+  
+  <img width="669" height="400" alt="demo_image_usagi_03" src="https://github.com/user-attachments/assets/9b611344-d45e-40d6-9159-bedde5878515" />
+  
 <img width="669" height="400" alt="demo_image_usagi_02" src="https://github.com/user-attachments/assets/8e762fef-773e-4078-817c-6a5fd93826f8" />
+
 <img width="669" height="400" alt="demo_image_usagi_01" src="https://github.com/user-attachments/assets/846cc116-f5fc-4e28-b270-eae500abd8c9" />
+
   <img src="neko_coin.png" width="200" alt="Neko Coin — 200x200 game icon">
+  
   <img width="669" height="400" alt="demo_image_coin_02" src="https://github.com/user-attachments/assets/d55f1471-ea7b-466b-8b64-5e49cbf4c1aa" />
+  
 <img width="669" height="400" alt="demo_image_coin_01" src="https://github.com/user-attachments/assets/d0e3810d-eb74-46a2-a2ef-6636460f37e6" />
 
 </p>
