@@ -31,9 +31,9 @@ content for Steam and asset-store submissions.
   <img src="usagi_rear.png" height="190" alt="Usagi — back illustration">
 </p>
 <p>
-  <img src="https://github.com/user-attachments/assets/846cc116-f5fc-4e28-b270-eae500abd8c9" width="280" alt="Usagi model 1">
-  <img src="https://github.com/user-attachments/assets/8e762fef-773e-4078-817c-6a5fd93826f8" width="280" alt="Usagi model 2">
-  <img src="https://github.com/user-attachments/assets/9b611344-d45e-40d6-9159-bedde5878515" width="280" alt="Usagi model 3">
+  <img src="https://github.com/user-attachments/assets/846cc116-f5fc-4e28-b270-eae500abd8c9" width="270" alt="Usagi model 1">
+  <img src="https://github.com/user-attachments/assets/8e762fef-773e-4078-817c-6a5fd93826f8" width="270" alt="Usagi model 2">
+  <img src="https://github.com/user-attachments/assets/9b611344-d45e-40d6-9159-bedde5878515" width="270" alt="Usagi model 3">
 </p>
 
 **Neko Coin** — a 200×200 game icon, and the coin made from it
