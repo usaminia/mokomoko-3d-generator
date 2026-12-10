@@ -2,6 +2,8 @@
 
 **v0.1.0 — Beta**
 
+**▶ Try it in your browser: https://usaminia.github.io/mokomoko-3d-generator/**
+
 **A simple 3D model maker, built by a 2D graphic artist who couldn't make sense of Blender.**
 
 Blenderが意味不明すぎた2Dグラフィックアーティストが作った、簡単3Dモデル作成プログラム。
