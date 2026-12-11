@@ -58,6 +58,17 @@ content for Steam and asset-store submissions.
 - **Clay (untextured) preview mode** for checking the bare form
 - **Wireframe / flat-shading preview** for inspecting the mesh
 
+## How the rigging works
+
+Most auto-riggers analyze a finished 3D mesh. This one never has to: the model is built from a 2D silhouette, so the parts, the bones and the weights are all computed in the same flat field the shape came from — before there is a mesh at all.
+
+- **Finding the parts.** The silhouette's distance field (how deep each pixel sits inside the drawing) is read two ways. Thick regions that survive as the water level rises become the fat parts (head, body). A flood whose cost grows the thinner the passage becomes then finds the tips of thin parts (ears, tails, limbs). The boundaries fall where a real plush pattern would put its seams — at the necks.
+- **Placing the bones.** Where two parts touch becomes a joint. The part that reaches all the others in the fewest steps becomes the root, and the rest hang from it as a tree.
+- **Skinning.** Every vertex of the model — whatever the shape, thickness or polygon count — samples its weights from that same 2D field, blending across the nearest part boundary. Change the puffiness or the polygon count and the rig itself does not change; only the sampling does.
+- **Editing.** Joints can be dragged on the model, inserted on a bone line, or deleted. The affected parts are simply re-flooded in the field, so an edit never breaks the weights anywhere else.
+
+The exported GLB carries a standard glTF skin, so the rig poses as-is in Blender and other tools.
+
 ## Recommended input
 
 - Long side **1,024–2,048 px** (about 1,500 px is a good target)
