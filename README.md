@@ -1,6 +1,6 @@
 # MOKOMOKO 3D Generator
 
-**v0.2.0 — Beta**
+**v0.2.1 — Beta**
 
 **▶ Try it in your browser: https://usaminia.github.io/mokomoko-3d-generator/**
 
@@ -66,7 +66,7 @@ content for Steam and asset-store submissions.
 
 Most auto-riggers analyze a finished 3D mesh. This one never has to: the model is built from a 2D silhouette, so the parts, the bones and the weights are all computed in the same flat field the shape came from — before there is a mesh at all.
 
-- **Finding the parts.** The silhouette's distance field (how deep each pixel sits inside the drawing) is read two ways. Thick regions that survive as the water level rises become the fat parts (head, body). A flood whose cost grows the thinner the passage becomes then finds the tips of thin parts (ears, tails, limbs). The boundaries fall where a real plush pattern would put its seams — at the necks.
+- **Finding the parts.** The silhouette's distance field (how deep each pixel sits inside the drawing) is read two ways. Thick regions that survive as the water level rises become the fat parts (head, body). A flood whose cost grows the thinner the passage becomes then finds the tips of thin parts (ears, tails, limbs). The boundaries fall where a real plush pattern would put its seams — at the necks. A third reading covers what neither finds: the silhouette is decomposed into simple shapes — inscribed circles and rectangles that never reach outside the drawing. Where no existing shape can grow without swallowing transparent background (the notch between two feet, the round corners of a neckless head), a new shape is placed, and that region becomes a part of its own.
 - **Placing the bones.** Where two parts touch becomes a joint. The part that reaches all the others in the fewest steps becomes the root, and the rest hang from it as a tree.
 - **Skinning.** Every vertex of the model — whatever the shape, thickness or polygon count — samples its weights from that same 2D field, blending across the nearest part boundary. Change the puffiness or the polygon count and the rig itself does not change; only the sampling does.
 - **Editing.** Joints can be dragged on the model, inserted on a bone line, or deleted. The affected parts are simply re-flooded in the field, so an edit never breaks the weights anywhere else.
@@ -93,7 +93,7 @@ Open `index.html` in a browser (or use the GitHub Pages demo), drop a PNG, adjus
 
 ## Roadmap
 
-- **Bones — shipped in v0.2.0.** Automatic part segmentation and bone generation, on-model joint editing, and gizmo pose checks are in. Exported GLBs carry the skin, ready to pose in Blender.
+- **Bones — shipped in v0.2.0, improved in v0.2.1.** Automatic part segmentation (v0.2.1 adds simple-shape decomposition, so neckless parts like feet and round heads are picked up too), bone generation, on-model joint editing, and gizmo pose checks are in. Exported GLBs carry the skin, ready to pose in Blender.
 - **Texture editing — next.** One paint layer over the original art, aligned with the mesh's texture, starting small: a brush, a color picker, size and softness. Brush modes grow from there.
 - **Simple motion.** After texture editing: a small motion sequencer, so a drawing can leave the tool as an animated game asset.
 
