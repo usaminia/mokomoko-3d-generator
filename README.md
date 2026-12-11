@@ -44,6 +44,10 @@ content for Steam and asset-store submissions.
   <img src="https://github.com/user-attachments/assets/d55f1471-ea7b-466b-8b64-5e49cbf4c1aa" width="300" alt="Neko Coin model 2">
 </p>
 
+**rigging**
+<p>
+  <img width="400" height="277" alt="rigging" src="https://github.com/user-attachments/assets/70cb488e-17c7-4add-b2d4-2a18df450fa9" />
+</p>
 ## What it does
 
 - **PNG in, GLB out** — silhouette, colors and shading are taken from your illustration
