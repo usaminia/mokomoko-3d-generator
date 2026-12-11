@@ -45,7 +45,7 @@ content for Steam and asset-store submissions.
 </p>
 
 **rigging**
-<img width="1383" height="959" alt="9077a9a3-8262-4942-baf6-4fa6162382fa" src="https://github.com/user-attachments/assets/70cb488e-17c7-4add-b2d4-2a18df450fa9" />
+<img width="400" height="277" alt="rigging" src="https://github.com/user-attachments/assets/70cb488e-17c7-4add-b2d4-2a18df450fa9" />
 
 ## What it does
 
