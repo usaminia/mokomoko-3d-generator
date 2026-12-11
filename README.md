@@ -44,10 +44,6 @@ content for Steam and asset-store submissions.
   <img src="https://github.com/user-attachments/assets/d55f1471-ea7b-466b-8b64-5e49cbf4c1aa" width="300" alt="Neko Coin model 2">
 </p>
 
-**rigging**
-<p>
-  <img width="400" height="277" alt="rigging" src="https://github.com/user-attachments/assets/70cb488e-17c7-4add-b2d4-2a18df450fa9" />
-</p>
 ## What it does
 
 - **PNG in, GLB out** — silhouette, colors and shading are taken from your illustration
@@ -94,8 +90,8 @@ Open `index.html` in a browser (or use the GitHub Pages demo), drop a PNG, adjus
 ## Roadmap
 
 - **Bones — shipped in v0.2.0.** Automatic part segmentation and bone generation, on-model joint editing, and gizmo pose checks are in. Exported GLBs carry the skin, ready to pose in Blender.
-- **Simple motion.** Pose checks are in; next is a small motion sequencer, so a drawing can leave the tool as an animated game asset.
-- **Texture painting — just an idea.** Painting on the model would take a proper drawing tool, so this one is an idea for later, not a promise.
+- **Texture editing — next.** Painting on the texture itself, starting small: a brush, a color picker, size and softness. Brush modes grow from there.
+- **Simple motion.** After texture editing: a small motion sequencer, so a drawing can leave the tool as an animated game asset.
 
 ## License
 
