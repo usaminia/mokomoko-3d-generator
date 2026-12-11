@@ -90,7 +90,7 @@ Open `index.html` in a browser (or use the GitHub Pages demo), drop a PNG, adjus
 ## Roadmap
 
 - **Bones — shipped in v0.2.0.** Automatic part segmentation and bone generation, on-model joint editing, and gizmo pose checks are in. Exported GLBs carry the skin, ready to pose in Blender.
-- **Texture editing — next.** Painting on the texture itself, starting small: a brush, a color picker, size and softness. Brush modes grow from there.
+- **Texture editing — next.** One paint layer over the original art, aligned with the mesh's texture, starting small: a brush, a color picker, size and softness. Brush modes grow from there.
 - **Simple motion.** After texture editing: a small motion sequencer, so a drawing can leave the tool as an animated game asset.
 
 ## License
