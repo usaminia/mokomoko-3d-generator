@@ -1,6 +1,6 @@
 # MOKOMOKO 3D Generator
 
-**v0.1.0 — Beta**
+**v0.2.0 — Beta**
 
 **▶ Try it in your browser: https://usaminia.github.io/mokomoko-3d-generator/**
 
@@ -51,6 +51,10 @@ content for Steam and asset-store submissions.
 - **Polygon count slider (1–100%)** — around 3–10% is the sweet spot for game assets
 - **Materials** — matte/gloss plastic, wood, cloth, metal, plus an auto-generated bump map from the image
 - **Back side options** — solid color, same as front, a second illustration, or a tiled texture
+- **Holes stay open** — enclosed counters (the holes in a kanji, a donut…) are kept as real holes
+- **Uniform mesh** — Plush and Sphere are rebuilt from the solid itself, so the sides are as clean as the faces; a **Contour smoothness** slider lets you trade drawing detail for a softer, more plush-like outline
+- **Automatic bones** — the silhouette is segmented into parts (head, ears, arms…), bones are generated, and the GLB can be exported with a skin
+- **Bone editing on the model** — drag joints on the model itself, click a bone line to add a joint, delete, undo, and check poses with a 3-axis rotation gizmo
 - **Clay (untextured) preview mode** for checking the bare form
 - **Wireframe / flat-shading preview** for inspecting the mesh
 
@@ -74,8 +78,8 @@ Open `index.html` in a browser (or use the GitHub Pages demo), drop a PNG, adjus
 
 ## Roadmap
 
-- **Bones — in development.** The models are built from a 2D silhouette, so the tool can find the parts (head, ears, arms…) and generate bones automatically. A first experiment already poses a bunny. A Rig tab for adjusting the joints by hand is planned.
-- **Posing and simple motion.** Once bones land: pose checks, then a small motion sequencer, so a drawing can leave the tool as an animated game asset.
+- **Bones — shipped in v0.2.0.** Automatic part segmentation and bone generation, on-model joint editing, and gizmo pose checks are in. Exported GLBs carry the skin, ready to pose in Blender.
+- **Simple motion.** Pose checks are in; next is a small motion sequencer, so a drawing can leave the tool as an animated game asset.
 - **Texture painting — just an idea.** Painting on the model would take a proper drawing tool, so this one is an idea for later, not a promise.
 
 ## License
