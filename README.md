@@ -1,6 +1,6 @@
 # MOKOMOKO 3D Generator
 
-**v0.2.1 — Beta**
+**v0.3.3 — Beta**
 
 **▶ Try it in your browser: https://usaminia.github.io/mokomoko-3d-generator/**
 
@@ -55,8 +55,10 @@ content for Steam and asset-store submissions.
 - **Polygon count slider (1–100%)** — around 3–10% is the sweet spot for game assets
 - **Materials** — matte/gloss plastic, wood, cloth, metal, plus an auto-generated bump map from the image
 - **Back side options** — solid color, same as front, a second illustration, or a tiled texture
+- **Texture painting** — paint on the two pattern pieces (front / back) or directly on the model; strokes cross the outline onto the other piece, paint on the turn is split across both pieces by depth, pen pressure is supported, and the paint is baked into the exported GLB
+- **Full vertical orbit** — the view rotates a full 360° vertically too, so the top of the head and the underside are easy to reach and paint; double-click resets the view
 - **Holes stay open** — enclosed counters (the holes in a kanji, a donut…) are kept as real holes
-- **Uniform mesh** — Plush and Sphere are rebuilt from the solid itself, so the sides are as clean as the faces; a **Contour smoothness** slider lets you trade drawing detail for a softer, more plush-like outline
+- **Uniform mesh** — all three shapes share one plain, regular mesh rule, so the sides are as clean as the faces; a silhouette guard raises the density when the outline would otherwise break, and a **Contour smoothness** slider lets you trade drawing detail for a softer, more plush-like outline
 - **Automatic bones** — the silhouette is segmented into parts (head, ears, arms…), bones are generated, and the GLB can be exported with a skin
 - **Bone editing on the model** — drag joints on the model itself, click a bone line to add a joint, delete, undo, and check poses with a 3-axis rotation gizmo
 - **Clay (untextured) preview mode** for checking the bare form
@@ -94,7 +96,7 @@ Open `index.html` in a browser (or use the GitHub Pages demo), drop a PNG, adjus
 ## Roadmap
 
 - **Bones — shipped in v0.2.0, improved in v0.2.1.** Automatic part segmentation (v0.2.1 adds simple-shape decomposition, so neckless parts like feet and round heads are picked up too), bone generation, on-model joint editing, and gizmo pose checks are in. Exported GLBs carry the skin, ready to pose in Blender.
-- **Texture editing — next.** One paint layer over the original art, aligned with the mesh's texture, starting small: a brush, a color picker, size and softness. Brush modes grow from there.
+- **Texture editing — shipped in v0.3.0.** Painting lives on the two pattern pieces the model is built from (front / back): paint on the flat pieces or directly on the model, with pen pressure (size follows pressure between a minimum and the brush size), an eraser that only removes paint, an eyedropper, and per-stroke opacity. v0.3.1–v0.3.3 polished the feel: paint follows the pen with no lag, strokes keep their full strength across the turn, the solid back color no longer changes when painting starts, and the relief slider applies the moment it moves.
 - **Simple motion.** After texture editing: a small motion sequencer, so a drawing can leave the tool as an animated game asset.
 
 ## License
