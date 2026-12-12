@@ -48,6 +48,14 @@ content for Steam and asset-store submissions.
 <p>
   <img width="400" height="277" alt="rigging" src="https://github.com/user-attachments/assets/70cb488e-17c7-4add-b2d4-2a18df450fa9" />
 </p>
+
+**paint**
+<p>
+ <img width="400" height="241" alt="paint02" src="https://github.com/user-attachments/assets/75b78d58-b680-446c-8aec-2f6103e30547" />
+<img width="400" height="241" alt="paint01" src="https://github.com/user-attachments/assets/3f59e483-b560-44c8-a5d8-42a5b6797f57" />
+
+</p>
+
 ## What it does
 
 - **PNG in, GLB out** — silhouette, colors and shading are taken from your illustration
