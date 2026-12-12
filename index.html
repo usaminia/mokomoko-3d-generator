@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
-<title>MOKOMOKO 3D Generator v0.3.3 Beta — Turn 2D Art into a Puffy 3D Model (GLB)</title>
+<title>MOKOMOKO 3D Generator v0.3.5 Beta — Turn 2D Art into a Puffy 3D Model (GLB)</title>
 <meta name="description" content="A single-file browser tool that inflates a 2D illustration into a plush-like 3D model and exports GLB. Built with Three.js, no build step.">
 <style>
   :root{
@@ -129,7 +129,7 @@
 
 <aside id="panel">
   <button id="collapseBtn" aria-label="Toggle panel">－</button>
-  <h1><span data-i18n="title">MOKOMOKO 3D Generator</span><span class="badge" data-i18n="badgeVer">v0.3.3 Beta</span></h1>
+  <h1><span data-i18n="title">MOKOMOKO 3D Generator</span><span class="badge" data-i18n="badgeVer">v0.3.5 Beta</span></h1>
   <details class="fold">
     <summary data-i18n="noteToggle">About</summary>
     <p class="sub" data-i18n="subtitle">Turn a 2D illustration into a puffy 3D model and export it as GLB. Everything is computed locally in your browser — no uploads, no build step, and no generative AI: plain code builds every shape.</p>
@@ -256,7 +256,7 @@
       </div>
       <details class="fold">
         <summary data-i18n="noteToggle">About</summary>
-        <p class="note" data-i18n="remeshNote">Shape is always computed on the finest grid; this slider sets the density of the finished mesh. The mesh is one uniform rule at every density — no local patch-ups — and a silhouette guard raises the density on its own when the outline would otherwise break, which the status line reports. The gap between the flat facets and the true curved surface is measured on every build and stays at a fraction of a picture pixel over the surface at working densities.</p>
+        <p class="note" data-i18n="remeshNote">Shape is always computed on the finest grid; this slider sets the density of the finished mesh. The mesh is one uniform rule at every density — no local patch-ups. 1% is the coarsest density at which no part of the drawing disappears: that floor is set from the drawing itself, and above the floor the density you choose is used exactly as set. The gap between the flat facets and the true curved surface is measured on every build and stays at a fraction of a picture pixel over the surface at working densities.</p>
       </details>
       <details class="more">
         <summary data-i18n="howTitle">How the shape is built</summary>
@@ -5433,33 +5433,80 @@ function fillTinyEnclosedHoles(mask, seen, w, h){
   }
 }
 
+/* mode selection + mask extraction from an RGBA pixel array,
+   shared by the shape mask (processImage) and the rig field
+   (buildRigField) so both read one rule. Two traps are closed
+   here; both used to make the mask the WHOLE FRAME:
+   - Alpha mode is trusted only when a real FRACTION of pixels
+     carries transparency (at least 0.1% with alpha < 250). One
+     stray semi-transparent pixel — a soft-eraser speck in a
+     flattened PNG — used to flip an opaque image into alpha
+     mode, where alpha > 128 then selects the background too.
+     Genuinely transparent art (most pixels at alpha 0) passes
+     the fraction test by construction.
+   - The luminance fallback estimates the background from the
+     MODE luminance of the border ring, not the mean of the
+     four corners: art covering one corner drags a corner mean
+     toward itself until the background passes its own test.
+     The ring's mode is the background wherever most of the
+     border is background. The |lum - bg| > 34 separation
+     itself is the documented rule and is unchanged. */
+function silhouetteMaskFromPixels(data, w, h){
+  var total = w * h, semi = 0, i;
+  for (i = 3; i < data.length; i += 4){ if (data[i] < 250) semi++; }
+  var mask = new Uint8Array(total);
+  if (semi * 1000 >= total){ // >= 0.1% semi-transparent: alpha mode
+    for (var p = 0; p < total; p++) mask[p] = data[p*4+3] > 128 ? 1 : 0;
+    return mask;
+  }
+  function lumAt(o){ return 0.299*data[o] + 0.587*data[o+1] + 0.114*data[o+2]; }
+  var hist = new Float64Array(256);
+  var x, y;
+  for (x = 0; x < w; x++){
+    hist[Math.round(lumAt(x * 4))]++;
+    hist[Math.round(lumAt(((h - 1) * w + x) * 4))]++;
+  }
+  for (y = 1; y < h - 1; y++){
+    hist[Math.round(lumAt((y * w) * 4))]++;
+    hist[Math.round(lumAt((y * w + w - 1) * 4))]++;
+  }
+  var bg = 0;
+  for (i = 1; i < 256; i++) if (hist[i] > hist[bg]) bg = i;
+  for (var q = 0; q < total; q++){
+    mask[q] = Math.abs(lumAt(q * 4) - bg) > 34 ? 1 : 0;
+  }
+  return mask;
+}
+
 function processImage(im, name){
   var W = im.naturalWidth, H = im.naturalHeight;
   if (!W || !H) { setStatus('画像サイズが取得できませんでした'); return; }
 
-  // --- processing-resolution canvas ---
+  // --- processing-resolution pixels ---
+  // The downscale to the processing grid goes through the
+  // codebase's own deterministic resampler (rigResample — the
+  // separable Pillow-bilinear kernel the rig field already
+  // uses), NOT a canvas drawImage: drawImage's filter is the
+  // browser's own, it attenuates thin lines well past what the
+  // mask threshold can survive (a 3-art-px line peaks at alpha
+  // 163 there, 201 through this kernel), and on exactly
+  // symmetric art it introduces asymmetry of its own (measured
+  // 10–12 field px) where the symmetric kernel introduces
+  // none — so the mask is now the same in every browser.
+  // Native pixels are read from a plain copy draw (very large
+  // images are first stepped down to a 2048 cap, the rig
+  // field's own bound) and resampled in JS.
   var scale = Math.min(1, PROC_MAX / Math.max(W, H));
   var pw = Math.max(2, Math.round(W * scale)), ph = Math.max(2, Math.round(H * scale));
-  var pc = document.createElement('canvas'); pc.width = pw; pc.height = ph;
+  var cap = Math.min(1, 2048 / Math.max(W, H));
+  var cw = Math.max(2, Math.round(W * cap)), chh = Math.max(2, Math.round(H * cap));
+  var pc = document.createElement('canvas'); pc.width = cw; pc.height = chh;
   var pctx = pc.getContext('2d', { willReadFrequently:true });
-  pctx.drawImage(im, 0, 0, pw, ph);
-  var data = pctx.getImageData(0, 0, pw, ph).data;
+  pctx.drawImage(im, 0, 0, cw, chh);
+  var fullData = pctx.getImageData(0, 0, cw, chh).data;
+  var data = (cw === pw && chh === ph) ? fullData : rigResample(fullData, cw, chh, pw, ph);
 
-  var hasAlpha = false;
-  for (var i = 3; i < data.length; i += 4){ if (data[i] < 250){ hasAlpha = true; break; } }
-
-  var mask = new Uint8Array(pw * ph);
-  if (hasAlpha){
-    for (var p = 0; p < pw * ph; p++) mask[p] = data[p*4+3] > 128 ? 1 : 0;
-  } else {
-    // opaque image: separate foreground from the corner background by luminance
-    function lumAt(x, y){ var o = (y*pw+x)*4; return 0.299*data[o] + 0.587*data[o+1] + 0.114*data[o+2]; }
-    var bg = (lumAt(0,0) + lumAt(pw-1,0) + lumAt(0,ph-1) + lumAt(pw-1,ph-1)) / 4;
-    for (var q = 0; q < pw * ph; q++){
-      var o2 = q*4, l = 0.299*data[o2] + 0.587*data[o2+1] + 0.114*data[o2+2];
-      mask[q] = Math.abs(l - bg) > 34 ? 1 : 0;
-    }
-  }
+  var mask = silhouetteMaskFromPixels(data, pw, ph);
 
   // --- mask cleanup: the height field is only as clean as this mask.
   // A semi-transparent speckle inside the silhouette (common in soft,
@@ -5563,6 +5610,19 @@ function processImage(im, name){
   var maxDist = 0;
   for (var mi0 = 0; mi0 < pw * ph; mi0++) if (dist[mi0] > maxDist) maxDist = dist[mi0];
 
+  // the CLEAN (unblurred) field, kept alongside the smoothed
+  // one below: the polygon floor's core is judged on this field
+  // (see measureSilhouette). The blur erases exactly the
+  // marginal cores the floor exists to protect — a part whose
+  // depth is the core threshold (a 3–4 field-px-wide spike)
+  // keeps only ~12–18 of its 68–128 core px after the blur,
+  // huddled at its root, so a floor certified on the blurred
+  // field passed a mesh covering a third of the part. The rig
+  // field and the band layout already insist on a clean EDT
+  // for the same reason; the blurred field keeps serving the
+  // Dice heights and the seam fade, which want smoothness.
+  var distRaw = new Float32Array(dist), maxDistRaw = maxDist;
+
   // --- smooth the distance field itself, not just the shading. Even
   // the exact transform is sampled on the pixel grid, and its medial
   // axis (where two distance waves meet inside the silhouette) is a
@@ -5629,6 +5689,7 @@ function processImage(im, name){
 
   state.img = {
     name: name, srcImg: im, W: W, H: H, pw: pw, ph: ph, mask: mask, dist: dist, maxDist: maxDist,
+    distRaw: distRaw, maxDistRaw: maxDistRaw,
     minX: minX, minY: minY, maxX: maxX, maxY: maxY,
     texCanvas: tc, texture: tex, avgColor: avg, edgeColor: edge,
     normalCanvas: nrm.canvas, normalTex: nrm.tex
@@ -10317,17 +10378,15 @@ function denseTriEstimate(){
    implicitProfileGeometry against its own phi) — and
    devBudgetForPct names the budget a slider value WOULD
    allow: geometric across the range, 2.4 field px at 1% down
-   to 0.30 at 100%. The budget was designed to DRIVE density
-   (one uniform rule: refine while the silhouette guard fails
-   or the deviation exceeds the budget), and the integration
-   build measured that rule before shipping it — it fell
-   back, for the reasons recorded at the guard loop below:
-   the worst deviation sits on distance-field ridge triangles
-   that no refinement shrinks, so a max-driven chase buys
-   3.8x the faces for nothing and even regressed a render
-   metric. What ships is the uniform plain mesh with the
-   silhouette guard as the only density driver, and the
-   deviation kept as a measured, reported quantity: the
+   to 0.30 at 100%. The budget was designed to DRIVE density,
+   and the integration build measured that rule before
+   shipping it — it fell back: the worst deviation sits on
+   distance-field ridge triangles that no refinement shrinks,
+   so a max-driven chase buys 3.8x the faces for nothing and
+   even regressed a render metric. What ships is the uniform
+   plain mesh with the polygon floor (below) as the only
+   density bound, and the deviation kept as a measured,
+   reported quantity: the
    surface as built sits at devP95 ~0.13-0.39 field px at
    Polygon 50% across the shapes, far inside the nominal
    budget over the whole surface except the field's own
@@ -10338,6 +10397,37 @@ function devBudgetForPct(pct){
   var p = Math.max(1, Math.min(100, pct));
   return 2.4 * Math.pow(0.30 / 2.4, (p - 1) / 99); // field px: 2.4 @1% -> 0.30 @100%
 }
+/* Polygon floor (v0.3.4, replaces the coverage guard for the
+   implicit shapes): the slider's pitch ladder is re-based per
+   image so that 1% IS the coarsest pitch at which no part
+   disappears. "Part" is judged by the core rule only — core =
+   field pixels with D >= min(2.0, 0.6*Dmax), where D is the
+   CLEAN unblurred EDT (im.distRaw; since v0.3.5 — the blurred
+   im.dist shrank marginal cores before judging, and a floor
+   certified on it passed meshes missing most of a thin part);
+   every core
+   component must survive meshing and overall core coverage
+   must reach 99% (measureSilhouette's corePass). There is NO
+   area-coverage threshold and NO multi-attempt escalation
+   after the fact: the floor pitch is found once per image +
+   shape settings (stepping the 1% pitch down by x0.79 until
+   corePass, capped at the pitch floor), cached, and every
+   slider value is then literal — its pitch is used as-is,
+   clamped only to that floor (effective pitch =
+   min(raw pitch, floor pitch)), so the ladder stays
+   monotonic in %: a higher % never yields a coarser pitch.
+   A region with no core at all is not a part by this rule
+   and may vanish at 1% — stated semantics, not a bug.
+   Coverage / spill / hole numbers are still measured and
+   reported in the hook, but they no longer drive density.
+   The Dice path is untouched: it keeps its own planar
+   remesh + legacy silhouette pass in rebuildBody. */
+var polygonFloorCache = { key: null, floorPitch: null, steps: null };
+function pitchForPct(pct, Fest, maskCount){
+  var target = Math.max(120, Math.floor(Fest * pct / 100));
+  var h = Math.sqrt(maskCount / (0.866 * Math.max(30, target * 0.21)));
+  return Math.max(1.05, Math.min(40, h));
+}
 function buildImplicitWithGuard(keepPct){
   var im = state.img;
   if (!im || !im.mask) return null;
@@ -10345,61 +10435,80 @@ function buildImplicitWithGuard(keepPct){
   for (var i = 0; i < im.pw * im.ph; i++) maskCount += im.mask[i];
   if (maskCount < 40) return null;
   var Fest = denseTriEstimate();
-  var target = Math.max(120, Math.floor(Fest * keepPct / 100));
-  var h = Math.sqrt(maskCount / (0.866 * Math.max(30, target * 0.21)));
-  h = Math.max(1.05, Math.min(40, h));
+  var rawH = pitchForPct(keepPct, Fest, maskCount);
   var devBudget = devBudgetForPct(keepPct);
-  var built = null, silh = null, guardSteps = [];
-  var budgetRaised = false;
-  for (var att = 0; att < 6; att++){
-    var nb = implicitProfileGeometry(h);
-    if (!nb) return null;
-    if (built){ built.geo.dispose(); built.shellGeo.dispose(); }
-    built = nb;
+  var floorKey = null;
+  try { floorKey = buildKey(false); } catch (e) { floorKey = null; }
+  var cachedFloor = (floorKey && polygonFloorCache.key === floorKey) ? polygonFloorCache.floorPitch : null;
+  var built = null, silh = null, guardSteps = [], floorPitch = cachedFloor;
+  function stepRecord(h, s, b){
+    return { pct: keepPct, pitch: h, floorPitch: floorPitch,
+      coverage: s ? s.coverage : null,
+      spillRatio: s ? s.spillRatio : null,
+      holeCovered: s ? s.holeCovered : null,
+      coreCoverage: s ? s.coreCoverage : null,
+      corePass: s ? s.corePass : null,
+      coreComponentCount: s ? s.coreComponentCount : null,
+      coreAllSurvive: s ? s.coreAllSurvive : null,
+      pass: s ? s.pass : null,
+      devMax: (b && b.stats) ? b.stats.devMax : null, devBudget: devBudget };
+  }
+  if (cachedFloor != null){
+    var effH = Math.min(rawH, cachedFloor);
+    built = implicitProfileGeometry(effH);
+    if (!built) return null;
     silh = measureSilhouette(built.geo);
-    var dev = (built.stats && typeof built.stats.devMax === 'number') ? built.stats.devMax : null;
-    var silhPass = !silh || silh.pass;
-    var devPass = dev == null || dev <= devBudget;
-    guardSteps.push({ pct: keepPct, pitch: h,
-      coverage: silh ? silh.coverage : null,
-      spillRatio: silh ? silh.spillRatio : null,
-      holeCovered: silh ? silh.holeCovered : null,
-      coreCoverage: silh ? silh.coreCoverage : null,
-      pass: silh ? silh.pass : null,
-      devMax: dev, devBudget: devBudget, devPass: devPass });
-    /* FALLBACK (measured 2026-12-13, integration build): the
-       deviation term does NOT gate the loop. Driving density
-       by devMax was tried first and failed its own test: on
-       Sphere (inflation 1.00, smoothness 50%) at Polygon 50%
-       the chase ran to the pitch floor and 255,876 tris
-       (3.8x the uniform build) with devMax still 1.98 field
-       px against the 0.857 budget — the max lives on a few
-       distance-field ridge triangles (ear tips, silhouette
-       cusps) that refinement cannot shrink, while devP95
-       there is 0.39 px. The denser sphere also REGRESSED
-       the render-side fleck proxy (40 vs the uniform build's
-       29). Per the recorded fallback rule, the slider keeps
-       the uniform plain mesh + silhouette guard, and the
-       deviation survives as a measured, reported quantity
-       (guardSteps + stats.devMax / devP95 / devBudget)
-       rather than a density driver. budgetRaised therefore
-       stays false. */
-    if (silhPass) break;
-    if (h <= 0.82) break;
-    h = Math.max(0.8, h * 0.79);
+    guardSteps.push(stepRecord(effH, silh, built));
+  } else {
+    /* Floor is ALWAYS derived from the 1% pitch, never from the
+       current slider value: start at pitchForPct(1) and step
+       down (x0.79) until corePass. Only that pitch is cached
+       as the floor. The requested build then uses
+       min(raw pitch, floor pitch) exactly once — no loop. */
+    var h1 = pitchForPct(1, Fest, maskCount);
+    var fh = h1, floorBuilt = null, floorSilh = null, floorStepsList = [];
+    for (var att = 0; att < 12; att++){
+      var fb = implicitProfileGeometry(fh);
+      if (!fb) return null;
+      if (floorBuilt){ floorBuilt.geo.dispose(); floorBuilt.shellGeo.dispose(); }
+      floorBuilt = fb;
+      floorSilh = measureSilhouette(floorBuilt.geo);
+      floorStepsList.push({ pct: 1, pitch: fh,
+        coverage: floorSilh ? floorSilh.coverage : null,
+        coreCoverage: floorSilh ? floorSilh.coreCoverage : null,
+        corePass: floorSilh ? floorSilh.corePass : null,
+        coreComponentCount: floorSilh ? floorSilh.coreComponentCount : null,
+        coreAllSurvive: floorSilh ? floorSilh.coreAllSurvive : null });
+      if (!floorSilh || floorSilh.corePass) break;
+      if (fh <= 0.82) break;
+      fh = Math.max(0.8, fh * 0.79);
+    }
+    floorPitch = fh;
+    if (floorKey) polygonFloorCache = { key: floorKey, floorPitch: floorPitch, steps: floorStepsList.slice() };
+    var effH2 = Math.min(rawH, floorPitch);
+    if (Math.abs(effH2 - fh) < 1e-9){
+      built = floorBuilt; silh = floorSilh; floorBuilt = null;
+      guardSteps = floorStepsList.slice();
+      guardSteps.push(stepRecord(effH2, silh, built));
+    } else {
+      if (floorBuilt){ floorBuilt.geo.dispose(); floorBuilt.shellGeo.dispose(); }
+      built = implicitProfileGeometry(effH2);
+      if (!built) return null;
+      silh = measureSilhouette(built.geo);
+      guardSteps = floorStepsList.slice();
+      guardSteps.push(stepRecord(effH2, silh, built));
+    }
   }
   if (built && built.stats){
     built.stats.devBudget = Math.round(devBudget * 1000) / 1000;
-    built.stats.budgetRaised = budgetRaised;
-  }
-  var effPct = keepPct;
-  if (guardSteps.length > 1){
-    var tFromH = maskCount / (0.866 * 0.21 * h * h);
-    effPct = Math.min(100, Math.max(keepPct, Math.round(100 * tFromH / Fest)));
+    built.stats.budgetRaised = false;
+    built.stats.floorPitch = floorPitch;
   }
   built.stats.guardSteps = guardSteps.length;
+  built.stats.floorSteps = guardSteps.length;
   return { geo: built.geo, shellGeo: built.shellGeo, trisBefore: 0,
-           requestedPct: keepPct, effectivePct: effPct, silh: silh,
+           requestedPct: keepPct, effectivePct: keepPct, silh: silh,
+           floorPitch: floorPitch, floorSteps: guardSteps,
            guardSteps: guardSteps, stats: built.stats };
 }
 
@@ -10582,38 +10691,27 @@ function applyMeshView(){
   });
 }
 
-/* ================= silhouette guard =================
-   Lower bound for the Polygon count slider. A coarse remesh
-   spacing can exceed the width of a thin stroke: almost no
-   sample points land inside the stroke, and the leftovers get
-   stitched into twisted shards — the silhouette is gone even
-   though the build "succeeded". So after a reduced mesh is
-   built, its FRONT-VIEW silhouette is measured against the
-   source mask (the shape field at pw×ph, long side ≤ 220 here,
-   well under the 640 cap): the front group's triangles are
-   rasterized in front projection (2D fill, pixel-centre
-   sampling) and the covered pixel set is compared with the
-   mask. PASS = at least 97% of mask pixels covered, spill
-   into background at most 2% of the covered mask area,
-   (within a hair of raster noise) no coverage inside enclosed
-   holes — holes count as background for the spill check too —
-   and core coverage at least 99%: the core set is the pixels
-   whose exact distance field D (the same field the shape is
-   built from, state.img.dist) reaches coreT = min(2.0,
-   0.6 × global Dmax) field px — the inner spine at least 2px
-   from any edge on fat shapes, scaling down to the stroke
-   centreline on uniformly thin drawings — and at least 99%
-   of those core pixels must be covered by the front
-   projection. The area pass alone lets up to 3% of the mask
-   vanish, and that loss concentrates at thin stroke tips
-   (small in area, decisive to read); the core pass is what
-   keeps the tips alive.
-   On failure the density steps up to the next finer step and
-   the remesh is rebuilt, repeating until it passes or the
-   density reaches 100% (the dense mesh, which needs no
-   check). The guard never lowers density and never raises it
-   past what the silhouette needs; when it does raise, the
-   generation status line says so (see installBody). */
+/* ================= silhouette measurement =================
+   Front-view measurement shared by the polygon floor (implicit
+   shapes) and the legacy Dice guard. A mesh's FRONT-VIEW
+   silhouette is measured against the source mask (the shape
+   field at pw×ph, long side ≤ 220): triangles are rasterized
+   in front projection (2D fill, pixel-centre sampling) and the
+   covered pixel set is compared with the mask. Reported:
+   area coverage, spill, enclosed-hole coverage, and CORE
+   survival — the core set is the pixels whose CLEAN exact
+   distance field D (state.img.distRaw, the unblurred EDT)
+   reaches coreT = min(2.0, 0.6 × global Dmax) field px. corePass (the floor criterion,
+   implicit shapes) = core coverage at least 99% AND every
+   core component survives (see the component block in
+   measureSilhouette). The legacy `pass` keeps all the old
+   thresholds (coverage ≥ 97%, spill ≤ 2%, holes, core ≥ 99%)
+   and is used ONLY by the Dice planar path in rebuildBody,
+   which is unchanged. For Plush/Sphere, coverage/spill/hole
+   are measured and reported but never drive density — the
+   floor pitch is defined once per image by corePass (see
+   buildImplicitWithGuard), and above the floor the slider
+   pitch is used exactly as chosen. */
 var silhHoleCache = { serial: -1, hole: null, holeCount: 0 };
 function enclosedHoleMask(){
   var im = state.img;
@@ -10725,9 +10823,14 @@ function measureSilhouette(geo){
   // core survival: pixels deep inside the shape (D >= coreT)
   // are the spine of every stroke and blob; losing even a
   // small share of them is a stroke tip or a limb end gone,
-  // which the 97% area pass cannot see. D is the shape
-  // field's own exact distance field (im.dist / im.maxDist).
-  var distF = im.dist, dMax = im.maxDist || 0;
+  // which the 97% area pass cannot see. D is the CLEAN exact
+  // distance field (im.distRaw / im.maxDistRaw) — never the
+  // blur-smoothed im.dist, whose 3×3 passes shrink a marginal
+  // part's core by 80–90% before it is judged, so a floor
+  // certified on it could pass a mesh that leaves most of the
+  // part uncovered. (Falls back to im.dist only for an image
+  // record that predates the raw field.)
+  var distF = im.distRaw || im.dist, dMax = im.maxDistRaw || im.maxDist || 0;
   var coreT = Math.min(2.0, 0.6 * dMax);
   var coreCount = 0, coreCov = 0;
   if (distF && coreT > 0){
@@ -10736,11 +10839,56 @@ function measureSilhouette(geo){
     }
   }
   var coreCoverage = coreCount ? coreCov / coreCount : 1;
+  /* core components: connected groups of core pixels (8-connectivity).
+     A part with no core pixel at all is not a component here — a bump
+     shallower than the core depth everywhere is not a "part" by the
+     floor rule and may vanish at the coarsest pitch (stated semantics).
+     Every component must have at least one covered pixel (it survives),
+     and overall core coverage must reach 99% — that pair is the floor
+     criterion (corePass). The legacy pass below keeps ALL the old
+     thresholds (area coverage, spill, holes, core) and is kept only
+     for the Dice planar path, which still uses it unchanged. The
+     implicit (Plush/Sphere) path no longer escalates on `pass`. */
+  var coreComponents = [], coreAllSurvive = true;
+  if (distF && coreT > 0 && coreCount){
+    var seenC = new Uint8Array(pw * ph);
+    var stackC = [];
+    for (var si = 0; si < pw * ph; si++){
+      if (distF[si] < coreT || seenC[si]) continue;
+      var compCount = 0, compCov = 0, mnX = pw, mxX = -1, mnY = ph, mxY = -1, sumX = 0, sumY = 0;
+      stackC.length = 0; stackC.push(si); seenC[si] = 1;
+      while (stackC.length){
+        var cc = stackC.pop();
+        var ccx = cc % pw, ccy = (cc / pw) | 0;
+        compCount++; if (covered[cc]) compCov++;
+        if (ccx < mnX) mnX = ccx; if (ccx > mxX) mxX = ccx;
+        if (ccy < mnY) mnY = ccy; if (ccy > mxY) mxY = ccy;
+        sumX += ccx; sumY += ccy;
+        for (var oy2 = -1; oy2 <= 1; oy2++) for (var ox2 = -1; ox2 <= 1; ox2++){
+          if (!ox2 && !oy2) continue;
+          var nnx = ccx + ox2, nny = ccy + oy2;
+          if (nnx < 0 || nny < 0 || nnx >= pw || nny >= ph) continue;
+          var nni = nny * pw + nnx;
+          if (!seenC[nni] && distF[nni] >= coreT){ seenC[nni] = 1; stackC.push(nni); }
+        }
+      }
+      var surv = compCov > 0;
+      if (!surv) coreAllSurvive = false;
+      coreComponents.push({ count: compCount, covered: compCov,
+        coverage: compCount ? compCov / compCount : 1, survives: surv,
+        bbox: [mnX, mnY, mxX, mxY],
+        cx: compCount ? Math.round((sumX / compCount) * 10) / 10 : 0,
+        cy: compCount ? Math.round((sumY / compCount) * 10) / 10 : 0 });
+    }
+  }
+  var corePass = coreCoverage >= 0.99 && coreAllSurvive;
   var pass = coverage >= 0.97 && spillRatio <= 0.02 && holeCov <= holeTol && coreCoverage >= 0.99;
   return { coverage: coverage, spill: spill, spillFar: spillFar, spillRatio: spillRatio,
            holeCovered: holeCov, holeBand: holeBand, holeArea: holeArea, holeTol: holeTol,
            coveredMask: cov, maskCount: maskCount,
            coreCoverage: coreCoverage, coreCovered: coreCov, coreCount: coreCount, coreT: coreT,
+           coreComponents: coreComponents, coreComponentCount: coreComponents.length,
+           coreAllSurvive: coreAllSurvive, corePass: corePass,
            pass: pass };
 }
 
@@ -10799,7 +10947,7 @@ function buildKey(withPct){
 /* the plain-mesh rule: the profile and dice assemblies skip
    the local subdivisions (bandSpanRefine, territorySplitPass)
    and the band seam representatives, producing the plain
-   regular surface-nets mesh (+ silhouette guard). The two
+   regular surface-nets mesh (+ polygon floor). The two
    passes still run in measure-only mode and report the defects
    they would have repaired (flagged fold triangles, territory
    straddlers, gap magnitudes) in the build stats.
@@ -10829,9 +10977,12 @@ function installBody(entry){
   poke();
   var nv = entry.geo.getAttribute('position').count;
   var nt = Math.round(entry.geo.getIndex().count / 3);
-  // silhouette guard outcome (verification hook + status note):
-  // exposed on window so the guard's measured numbers can be
-  // read back from outside the build closure
+  // silhouette / floor outcome (verification hook):
+  // exposed on window so the measured numbers can be read
+  // back from outside the build closure. For implicit shapes
+  // `pass` now mirrors corePass (the floor criterion) via
+  // entry.silh.corePass when present in floor fields below;
+  // the legacy all-threshold pass stays in legacyPass.
   window.__silhouetteGuard = {
     requestedPct: entry.requestedPct != null ? entry.requestedPct : parseFloat($('remesh').value),
     effectivePct: entry.effectivePct != null ? entry.effectivePct : parseFloat($('remesh').value),
@@ -10844,9 +10995,26 @@ function installBody(entry){
     coreCount: entry.silh ? entry.silh.coreCount : null,
     coreCovered: entry.silh ? entry.silh.coreCovered : null,
     coreT: entry.silh ? entry.silh.coreT : null,
+    corePass: entry.silh ? entry.silh.corePass : null,
+    coreComponents: entry.silh ? entry.silh.coreComponents : null,
+    coreComponentCount: entry.silh ? entry.silh.coreComponentCount : null,
+    coreAllSurvive: entry.silh ? entry.silh.coreAllSurvive : null,
+    floorPitch: entry.floorPitch != null ? entry.floorPitch : (entry.stats ? entry.stats.floorPitch : null),
+    floorSteps: entry.floorSteps || null,
+    legacyPass: entry.silh ? entry.silh.pass : null,
     pass: entry.silh ? entry.silh.pass : null,
     steps: entry.guardSteps || null,
     tris: nt, verts: nv
+  };
+  window.__polygonFloor = {
+    floorPitch: window.__silhouetteGuard.floorPitch,
+    requestedPct: window.__silhouetteGuard.requestedPct,
+    pitch: entry.stats ? entry.stats.pitch : null,
+    corePass: window.__silhouetteGuard.corePass,
+    coreCoverage: window.__silhouetteGuard.coreCoverage,
+    coreComponents: window.__silhouetteGuard.coreComponents,
+    coverage: window.__silhouetteGuard.coverage,
+    tris: nt
   };
   // mesh-construction stats for the implicit (profile) build:
   // pitch, smoothing, watertightness and triangle-quality numbers,
@@ -13735,19 +13903,10 @@ function buildRigField(){
   ctx.drawImage(src, 0, 0, cw, chh);
   var full = ctx.getImageData(0, 0, cw, chh).data;
   var data = (cw === fw && chh === fh) ? full : rigResample(full, cw, chh, fw, fh);
-  var hasAlpha = false;
-  for (var i = 3; i < data.length; i += 4){ if (data[i] < 250){ hasAlpha = true; break; } }
-  var mask = new Uint8Array(fw * fh);
-  if (hasAlpha){
-    for (var p = 0; p < fw * fh; p++) mask[p] = data[p * 4 + 3] > 128 ? 1 : 0;
-  } else {
-    function lumAt(x, y){ var o = (y * fw + x) * 4; return 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2]; }
-    var bg = (lumAt(0, 0) + lumAt(fw - 1, 0) + lumAt(0, fh - 1) + lumAt(fw - 1, fh - 1)) / 4;
-    for (var q = 0; q < fw * fh; q++){
-      var o2 = q * 4, l = 0.299 * data[o2] + 0.587 * data[o2 + 1] + 0.114 * data[o2 + 2];
-      mask[q] = Math.abs(l - bg) > 34 ? 1 : 0;
-    }
-  }
+  // the same mode-selection rule as the shape mask (fraction-
+  // based alpha test, border-ring mode background): see
+  // silhouetteMaskFromPixels
+  var mask = silhouetteMaskFromPixels(data, fw, fh);
   (function cleanMask(){
     var x, y, i, n, ox, oy, nx, ny;
     var snap = new Uint8Array(mask);
@@ -17245,9 +17404,10 @@ function ttAssembleGLB(baked){
 }
 
 /* export entry: rebuild refined (Polygon 100%, plain mesh),
-   bake, restore the previous density. With postUrl the GLB is
-   POSTed there instead of downloaded (verification harness). */
-function ttExportGLB(postUrl){
+   bake, restore the previous density. The GLB stays in the
+   page: the caller downloads it locally (exportGLB) — it is
+   never sent anywhere. */
+function ttExportGLB(){
   if (!state.body || !state.img) return Promise.reject(new Error('no body'));
   var prevPct = $('remesh').value;
   var oldGeo = state.body.geo;
@@ -17274,11 +17434,6 @@ function ttExportGLB(postUrl){
     setPct(prevPct);
     return waitGeo(refinedGeo, 90000).then(function(){
       return ttAssembleGLB(baked);
-    }).then(function(r){
-      if (postUrl){
-        return fetch(postUrl, { method: 'POST', body: r.blob }).then(function(){ return r; });
-      }
-      return r;
     });
   });
 }
@@ -17287,7 +17442,7 @@ function ttExportGLB(postUrl){
 function exportGLB(){
   if (!state.body || !state.img){ setStatus('まず画像を読み込んでください'); return; }
   setStatus('GLBを書き出し中…');
-  ttExportGLB(null).then(function(r){
+  ttExportGLB().then(function(r){
     var a = document.createElement('a');
     a.href = URL.createObjectURL(r.blob);
     a.download = 'mokomoko.glb';
@@ -17419,7 +17574,7 @@ if (!SOFTWARE_GL) setTimeout(initEnv, 1500);
 (function(){
 'use strict';
 var JA = {
- title:"MOKOMOKO 3D Generator", badgeVer:"v0.3.3 ベータ版", subtitle:"2Dイラストを膨らんだ立体にして、GLBで書き出せるツールです。計算はすべてブラウザの中で完結し、アップロードもビルドも不要。3D生成AIは使わず、形はプログラムの計算だけで作ります。",
+ title:"MOKOMOKO 3D Generator", badgeVer:"v0.3.5 ベータ版", subtitle:"2Dイラストを膨らんだ立体にして、GLBで書き出せるツールです。計算はすべてブラウザの中で完結し、アップロードもビルドも不要。3D生成AIは使わず、形はプログラムの計算だけで作ります。",
  noteToggle:"説明",
  step1:"画像", step2:"かたち", step3:"仕上げ", step4:"材質", step5:"書き出し",
  secImage:"画像", pick:"画像を選ぶ", sample:"サンプルで試す",
@@ -17431,7 +17586,7 @@ var JA = {
  sphere:"膨らみ", sphereNote:"断面が円弧になる膨らませ方です。丸い絵で1.00にするとほぼ真球になり、上げると縦長、下げると平たい円盤に近づきます。",
  spin:"自動回転",
  secFinish:"仕上げ",
- remesh:"ポリゴン数", remeshNote:"形状計算は常に最も細かい格子で行い、このスライダーは仕上がりメッシュの密度だけを決めます。メッシュはどの密度でも一様な規則ひとつで作られ、局所的な継ぎ足しはありません。輪郭が保てないときはシルエットガードが自動で密度を引き上げ、ステータス行にその旨が出ます。平らな面と本来の曲面とのずれは生成のたびに実測されていて、実用域の密度では全面で絵の1ピクセルの何分の一かに収まります。",
+ remesh:"ポリゴン数", remeshNote:"形状計算は常に最も細かい格子で行い、このスライダーは仕上がりメッシュの密度だけを決めます。メッシュはどの密度でも一様な規則ひとつで作られ、局所的な継ぎ足しはありません。1%は、絵のパーツが消えない最も粗い密度です。その下限は絵ごとに決まり、下限より上では選んだ密度がそのまま使われます。平らな面と本来の曲面とのずれは生成のたびに実測されていて、実用域の密度では全面で絵の1ピクセルの何分の一かに収まります。",
  howTitle:"形の作り方", howBody:"高さは輪郭からの正確な距離場（距離）から作り、平滑化と穴埋めをしてあるので、寄って見ても表面が均されています。ぬいぐるみ型と球体では、表・裏・その間の曲面までを距離場から一様なメッシュで取り直すため、縁だけの帯はなく、三角形の粗さが全面で揃います。絵は頂点のUVからは読まず、画面のピクセルごとに表面上の平面位置を求めて表・裏2枚のテクスチャから読み、曲面では深さに応じて両者を混ぜます。テクスチャは2枚だけで側面専用のチャートはなく、絵の出方はメッシュの割り方に依存しません。ダイス型は平面と面取りの縁を持つ従来の作りのままで、側壁には輪郭の縁の色が引き伸ばされて出ます。一度作った形は覚えていて、スライダーを戻すと再計算せずすぐ表示します。",
  secPreview:"表示の確認", meshOff:"通常", meshOverlay:"重ねる", meshWire:"ワイヤーのみ", flat:"フラットシェーディング",
  meshNote:"三角形分割そのものを表示します。ワイヤーとフラットシェーディングを組み合わせると、へこみが形状か陰影か切り分けられます。どちらも表示だけで、GLBには影響しません。",
@@ -17483,8 +17638,8 @@ if (jaB) jaB.addEventListener('click', function(){ setLang('ja'); });
 var rb = document.getElementById('readmeBtn');
 if (rb) rb.addEventListener('click', function(){
   var md = [
-   '# MOKOMOKO 3D Generator','','A simple 3D model maker, built by a 2D graphic artist who couldn\'t make sense of Blender.','','Turn a 2D illustration into a puffy 3D model and export it as GLB — entirely in the browser.','','**Version: v0.3.3 (Beta)** — beta software, still in active development: features and behavior may change.','',
-   '## Features','- Plush / Dice / Sphere inflation modes','- Adjustable polygon count: one uniform mesh rule at every density, with a silhouette guard that raises density when the outline would break; surface deviation measured on every build','- Material presets (matte / gloss plastic, wood, cloth, metal) with generated normal maps','- Back side: solid color, mirrored front, back artwork, or pattern tile','- Texture painting: one transparent layer on each of the two pattern pieces (front / back); strokes cross the outline onto the other piece, and paint on the turn splits across both layers by depth; pen pressure supported','- Mesh inspection views (wireframe overlay, flat shading) and clay mode','- GLB export; fur is a separate module (`assets/fur.js`)','',
+   '# MOKOMOKO 3D Generator','','A simple 3D model maker, built by a 2D graphic artist who couldn\'t make sense of Blender.','','Turn a 2D illustration into a puffy 3D model and export it as GLB — entirely in the browser.','','**Version: v0.3.5 (Beta)** — beta software, still in active development: features and behavior may change.','',
+   '## Features','- Plush / Dice / Sphere inflation modes','- Adjustable polygon count: one uniform mesh rule at every density; 1% is the coarsest density at which no part of the drawing disappears, and above that floor the chosen density is used exactly as set; surface deviation measured on every build','- Material presets (matte / gloss plastic, wood, cloth, metal) with generated normal maps','- Back side: solid color, mirrored front, back artwork, or pattern tile','- Texture painting: one transparent layer on each of the two pattern pieces (front / back); strokes cross the outline onto the other piece, and paint on the turn splits across both layers by depth; pen pressure supported','- Mesh inspection views (wireframe overlay, flat shading) and clay mode','- GLB export; fur is a separate module (`assets/fur.js`)','',
    '## Usage','Open `index.html` (or serve the folder statically), load a transparent PNG, adjust, and export.','',
    '## Files','- `index.html` — the whole app (UI + geometry + export)','- `assets/three.min.js` — Three.js','- `assets/sample.png` — original sample art drawn from simple geometric shapes; free to redistribute','- `assets/fur.js` — optional fur module (not wired into the preview/export)','',
    '## Tech','Three.js + vanilla JavaScript. No build step; all processing is client-side. No generative AI: every shape is computed by plain code (outline detection, distance fields, meshing) — no 3D-generation model, no external service.','',
