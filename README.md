@@ -51,9 +51,8 @@ content for Steam and asset-store submissions.
 
 **paint**
 <p>
+ <img width="400" height="241" alt="paint01" src="https://github.com/user-attachments/assets/3f59e483-b560-44c8-a5d8-42a5b6797f57" />
  <img width="400" height="241" alt="paint02" src="https://github.com/user-attachments/assets/75b78d58-b680-446c-8aec-2f6103e30547" />
-<img width="400" height="241" alt="paint01" src="https://github.com/user-attachments/assets/3f59e483-b560-44c8-a5d8-42a5b6797f57" />
-
 </p>
 
 ## What it does
