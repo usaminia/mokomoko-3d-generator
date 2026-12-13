@@ -59,6 +59,7 @@ content for Steam and asset-store submissions.
 <p>
   <img width="400" alt="sculpt" src="https://github.com/user-attachments/assets/08d72a73-54c4-48ee-9ab4-974cf8045d78" />
 </p>
+
 ## What it does
 
 - **PNG in, GLB out** — silhouette, colors and shading are taken from your illustration
