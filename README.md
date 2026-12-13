@@ -82,6 +82,16 @@ Most auto-riggers analyze a finished 3D mesh. This one never has to: the model i
 
 The exported GLB carries a standard glTF skin, so the rig poses as-is in Blender and other tools.
 
+## How the painting works
+
+The model is built from two pattern pieces, front and back — and painting lives on those same two pieces. The original illustration is never touched: each side carries its own paint layer, composited over the art for display and export, so the eraser can only ever remove paint, never the drawing.
+
+- **Two ways in.** Paint on the flat pattern pieces, or directly on the model. A stroke on the model is projected onto the pieces through the same depth field that shapes the model, so where you point is where the paint lands — even on the turn at the rim, where one dab is split across the front and back pieces by its depth.
+- **Lines run over the edge.** A stroke that crosses the outline in the flat view continues onto the other piece at the matching point on the contour, and a stroke drawn across the rim of the model stays continuous — the split is weighted so the displayed strength equals the set opacity everywhere, with no seam and no double-dark band.
+- **Paint behaves like paint.** Within one stroke, overlapping dabs stay flat instead of building up; separate strokes layer. The brush is round with adjustable size and softness, the eyedropper samples the composited result, and every stroke is one undo step.
+- **Pen pressure.** On a pen tablet, pressure drives the brush size between a minimum radius and the brush size; the stylus eraser end works as the eraser.
+- **Relief follows the paint.** The bump map is derived from the painted composite, so painted detail gains relief too. Before export, everything is baked once into the GLB's textures.
+
 ## Recommended input
 
 - Long side **1,024–2,048 px** (about 1,500 px is a good target)
