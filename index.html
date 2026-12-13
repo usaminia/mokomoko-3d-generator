@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
-<title>MOKOMOKO 3D Generator v0.6.0 Beta — Turn 2D Art into a Puffy 3D Model (GLB)</title>
+<title>MOKOMOKO 3D Generator v0.8.1 Beta — Turn 2D Art into a Puffy 3D Model (GLB)</title>
 <meta name="description" content="A single-file browser tool that inflates a 2D illustration into a plush-like 3D model and exports GLB. Built with Three.js, no build step.">
 <style>
   :root{
@@ -23,7 +23,15 @@
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;overflow:hidden}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));display:flex;align-items:stretch;height:100dvh}
-  #stage{position:relative;flex:1 1 auto;min-width:0;min-height:0;order:2} #stage canvas{display:block}
+  #stageCol{flex:1 1 auto;min-width:0;min-height:0;order:2;display:flex;flex-direction:column}
+  #stage{position:relative;flex:1 1 auto;min-width:0;min-height:0} #stage canvas{display:block}
+  #lightBar{flex:0 0 auto;display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;background:var(--panel);border-top:1px solid var(--line);padding:6px 14px calc(6px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));font-size:12.5px;line-height:1.4}
+  #lightBar .lb-title{font-weight:800;white-space:nowrap}
+  #lightBar .lb-group{display:flex;align-items:center;gap:7px;flex:1 1 170px;min-width:150px;max-width:340px}
+  #lightBar .lb-group label{white-space:nowrap}
+  #lightBar input[type=range]{flex:1 1 90px;min-width:70px;accent-color:var(--accent);height:30px;margin:0}
+  #lightBar .val{flex:0 0 34px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-soft)}
+  #lightBar #lightReset{min-height:30px;padding:3px 14px;font-size:12.5px;white-space:nowrap;margin-left:auto}
   #dropHint{position:fixed;inset:0;display:none;place-items:center;z-index:30;pointer-events:none;background:rgba(199,91,40,.13);border:3px dashed var(--accent);border-radius:18px;margin:10px;font-size:20px;font-weight:700;color:var(--accent)}
   body.dragging #dropHint{display:grid}
   #panel{position:relative;order:1;flex:0 0 min(356px,calc(100vw - 24px));z-index:10;height:calc(100dvh - 24px);margin:12px 0 12px 12px;overflow-y:auto;overscroll-behavior:contain;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:16px 16px 14px;font-size:13.5px;line-height:1.55}
@@ -101,6 +109,7 @@
   #paintHint{color:var(--ink-soft);font-size:12px;text-align:center}
   #paintTools{margin-top:10px}
   #paintTools .seg{margin:6px 0}
+  #paintColorRow[hidden],#brushOpacityRow[hidden],#carveDepthRow[hidden],#reliefRow[hidden],#carveDirRow[hidden]{display:none}
   #paintTargetSeg[hidden]{display:none}
   #paintColor{flex:1 1 110px;min-width:96px;height:36px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--btn);cursor:pointer}
   #paintRing{position:absolute;z-index:11;pointer-events:none;border-radius:50%;box-sizing:border-box;border:1.5px solid rgba(25,25,25,.85);box-shadow:0 0 0 1.5px rgba(255,255,255,.65),inset 0 0 0 1.5px rgba(255,255,255,.65);transform:translate(-50%,-50%)}
@@ -109,11 +118,29 @@
   #sculptSec{margin-bottom:14px;border-bottom:1px dashed var(--line);padding-bottom:12px}
   #sculptTools{margin-top:10px}
   #sculptTools .seg{margin:6px 0}
+  /* --- Right-dock overflow fixes: rows wrap instead of clipping --- */
+  #bonesDock{min-width:0}
+  #bonesDock button{min-width:0}
+  #bonesDock .seg{flex-wrap:wrap}
+  #bonesDock .seg button{min-width:0;white-space:normal;line-height:1.3;padding-left:8px;padding-right:8px}
+  #paintTools .toolGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.9rem),1fr))}
+  #carveDirRow .seg button{flex:1 1 4.4rem}
+  #paintTools .btnRow,#sculptTools .btnRow{flex-wrap:wrap}
+  #paintTools .btnRow button,#sculptTools .btnRow button{flex:1 1 6.9rem;white-space:normal;line-height:1.3}
+  #bonesDock .row label:not(.check){flex:0 1 92px}
+  #bonesDock .row label.check{flex:none}
+  #bonesDock .row input[type=range]{min-width:60px}
+  #bonesDock .row .val{flex:0 0 38px}
+  #sculptTools .seg.wrap button{flex:1 1 40%;min-width:0;white-space:normal}
   @media (max-width:560px){ #viewHint{display:none} }
   @media (max-width:820px){
     body{flex-direction:column;height:100dvh}
     #panel{flex:0 1 auto;width:auto;height:auto;max-height:40dvh;margin:8px 8px 0}
-    #stage{flex:1 1 auto;min-height:180px}
+    #stageCol{flex:1 1 auto;min-height:0}
+    #stage{min-height:0}
+    #lightBar{gap:4px 10px;padding:5px 10px calc(5px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)))}
+    #lightBar .lb-group{flex:1 1 100%;min-width:0;max-width:none;order:2}
+    #lightBar #lightReset{order:1}
     #bonesDock{flex:0 1 auto;width:auto;height:auto;max-height:36dvh;margin:0 8px 8px}
     #bonesDock.closed{flex-basis:auto;width:auto;height:52px;max-height:52px}
     #bonesDock.closed #bonesTab{writing-mode:horizontal-tb;min-height:36px}
@@ -127,12 +154,12 @@
 </script>
 </head>
 <body>
-<div id="stage"><div id="viewHint" data-i18n="viewHint">Drag to rotate — vertical drags loop all the way over · Scroll / pinch to zoom · Double-click resets the view</div><div id="paintRing" hidden></div><div id="paintStage" hidden><canvas id="paintCanvas" width="64" height="64"></canvas><div id="paintHint" data-i18n="paintHint">Strokes crossing the outline continue onto the other piece at the same spot.</div></div></div>
+<div id="stageCol"><div id="stage"><div id="viewHint" data-i18n="viewHint">Drag to rotate — vertical drags loop all the way over · Scroll / pinch to zoom · Double-click resets the view · Drag straight or Shift+drag to lock the rotation axis</div><div id="paintRing" hidden></div><div id="paintStage" hidden><canvas id="paintCanvas" width="64" height="64"></canvas><div id="paintHint" data-i18n="paintHint">Strokes crossing the outline continue onto the other piece at the same spot.</div></div></div><div id="lightBar" role="group" aria-label="Light angle"><span class="lb-title" data-i18n="lightAngle">Light angle</span><div class="lb-group"><label for="lightAz" data-i18n="lightH">Horizontal</label><input type="range" id="lightAz" min="0" max="360" step="1" value="40"><span class="val" id="lightAzVal">40°</span></div><div class="lb-group"><label for="lightEl" data-i18n="lightV">Vertical</label><input type="range" id="lightEl" min="-80" max="80" step="1" value="42"><span class="val" id="lightElVal">42°</span></div><button id="lightReset" data-i18n="lightReset">Reset light</button></div></div>
 <div id="dropHint" data-i18n="dropHint">Drop an image here</div>
 
 <aside id="panel">
   <button id="collapseBtn" aria-label="Toggle panel">－</button>
-  <h1><span data-i18n="title">MOKOMOKO 3D Generator</span><span class="badge" data-i18n="badgeVer">v0.6.0 Beta</span></h1>
+  <h1><span data-i18n="title">MOKOMOKO 3D Generator</span><span class="badge" data-i18n="badgeVer">v0.8.1 Beta</span></h1>
   <details class="fold">
     <summary data-i18n="noteToggle">About</summary>
     <p class="sub" data-i18n="subtitle">Turn a 2D illustration into a puffy 3D model and export it as GLB. Everything is computed locally in your browser — no uploads, no build step, and no generative AI: plain code builds every shape.</p>
@@ -162,7 +189,7 @@
       <details class="fold">
         <summary data-i18n="noteToggle">About</summary>
         <p class="note" data-i18n="imageNote">A transparent PNG works best. You can also drag &amp; drop an image anywhere on the page. For opaque artwork, the outline is detected from the brightness difference against the background.</p>
-        <p class="note" data-i18n="sizeNote">Recommended size: longest side 1,024–2,048 px (around 1,500 px is ideal). Draw the subject large in the frame — about 5% margin — so its detail is used at full resolution.</p>
+        <p class="note" data-i18n="sizeNote">Recommended size: longest side 1,024–2,048 px (around 1,500 px is ideal). Draw the subject large in the frame — about 5% margin: the extra pixels feed the outline and the bone field. The rendered texture itself is capped at a 768 px long side; painting and carving are held internally at double resolution (supersampled) and rendered down to that size.</p>
       </details>
       <input type="file" id="fileInput" accept="image/*" hidden>
       <div class="backBlock">
@@ -280,22 +307,6 @@
       <div class="row">
         <button id="flatBtn" style="flex:1" data-i18n="flat">Flat shading</button>
       </div>
-      <div class="row" style="margin-top:10px">
-        <label data-i18n="lightAngle">Light angle</label>
-      </div>
-      <div class="row">
-        <label for="lightAz" data-i18n="lightH">Horizontal</label>
-        <input type="range" id="lightAz" min="0" max="360" step="1" value="40">
-        <span class="val" id="lightAzVal">40°</span>
-      </div>
-      <div class="row">
-        <label for="lightEl" data-i18n="lightV">Vertical</label>
-        <input type="range" id="lightEl" min="-80" max="80" step="1" value="42">
-        <span class="val" id="lightElVal">42°</span>
-      </div>
-      <div class="row">
-        <button id="lightReset" style="flex:1" data-i18n="lightReset">Reset light</button>
-      </div>
       <details class="fold">
         <summary data-i18n="noteToggle">About</summary>
         <p class="note" data-i18n="meshNote">Inspect the triangulation itself. Wireframe + flat shading helps tell real dents in the geometry apart from shading. The light angle swings the key light around the model — a low, sideways light rakes across the surface and makes dents and bumps easy to read. Preview only — none of these affect the GLB export.</p>
@@ -343,15 +354,26 @@
         <button id="paintTargetFront" class="on" data-i18n="paintFront">Front</button>
         <button id="paintTargetBack" data-i18n="paintBack">Back</button>
       </div>
-      <div class="seg" role="group" aria-label="Paint tool">
+      <div class="seg toolGrid" role="group" aria-label="Paint tool">
         <button id="toolBrush" class="on" data-i18n="toolBrush">Brush</button>
         <button id="toolEraser" data-i18n="toolEraser">Eraser</button>
         <button id="toolPicker" data-i18n="toolPicker">Eyedropper</button>
+        <button id="toolCarve" data-i18n="toolCarve">Carve</button>
       </div>
-      <div class="row">
+      <div class="row" id="paintColorRow">
         <label for="paintColor" data-i18n="paintColor">Color</label>
         <input type="color" id="paintColor" value="#d93a2b">
         <span class="val" id="paintColorVal">#d93a2b</span>
+      </div>
+      <div id="carveDirRow" hidden>
+        <div class="seg" role="group" aria-label="Carve direction">
+          <button id="carveGroove" class="on" data-i18n="carveGroove">Carve in</button>
+          <button id="carveEmboss" data-i18n="carveEmboss">Emboss</button>
+          <button id="carveLevel" data-i18n="carveLevel">Level</button>
+        </div>
+      </div>
+      <div class="row" id="reliefRow" hidden>
+        <button id="reliefOverlayBtn" style="flex:1" data-i18n="reliefOverlay" aria-pressed="false">Relief overlay</button>
       </div>
       <div class="row">
         <label for="brushSize" data-i18n="brushSize">Brush size</label>
@@ -363,10 +385,15 @@
         <input type="range" id="brushSoft" min="0" max="100" step="1" value="45">
         <span class="val" id="brushSoftVal">45%</span>
       </div>
-      <div class="row">
+      <div class="row" id="brushOpacityRow">
         <label for="brushOpacity" data-i18n="brushOpacity">Opacity</label>
         <input type="range" id="brushOpacity" min="0" max="100" step="1" value="100">
         <span class="val" id="brushOpacityVal">100%</span>
+      </div>
+      <div class="row" id="carveDepthRow" hidden>
+        <label for="carveDepth" data-i18n="carveDepth">Depth</label>
+        <input type="range" id="carveDepth" min="0" max="100" step="1" value="40">
+        <span class="val" id="carveDepthVal">40%</span>
       </div>
       <div class="row">
         <label for="brushMinSize" data-i18n="brushMinSize">Minimum size</label>
@@ -376,20 +403,20 @@
       <div class="row">
         <label class="check"><input type="checkbox" id="penPressure" checked> <span data-i18n="penPressure">Pen pressure</span></label>
       </div>
-      <div class="row">
-        <button id="paintUndoBtn" style="flex:1" data-i18n="paintUndo" disabled>Undo</button>
-        <button id="paintClearBtn" style="flex:1" data-i18n="paintClear" disabled>Clear layer</button>
+      <div class="row btnRow">
+        <button id="paintUndoBtn" data-i18n="paintUndo" disabled>Undo</button>
+        <button id="paintClearBtn" data-i18n="paintClear" disabled>Clear layer</button>
+        <button id="carveClearBtn" data-i18n="carveClear" disabled>Clear carve</button>
       </div>
       <details class="fold">
         <summary data-i18n="noteToggle">About</summary>
-        <p class="note" data-i18n="paintNote">The original art is never modified — paint sits on a transparent layer above it. “Paint on pattern” lays the textures out like a real pattern sheet in two pieces: the front and the back. Both pieces share the same flat coordinates, so a stroke crossing the front outline continues onto the back piece at the same outline position. The side — the turn between the two sheets — has no piece of its own: a dab that lands on the turn is split between the front and back layers by depth, weighted so the blend still shows at the strength you set — full strength on the sheets and all the way across the turn, the side's middle included. Which layer a dab feeds is decided by the flat picture — by signed distance from the outline — never by the 3D rim, so paint stays in place however the shape sliders move the rim afterwards. The back always has its own paint layer, whatever the back is set to (solid color, the front art, a back artwork or a pattern tile), and the Front / Back switch is always available. “Paint on model” paints the same layers by dragging directly on the 3D model, flowing across front, turn and back in one stroke; a drag that starts on the empty background still orbits the camera. Holding Alt switches to the eyedropper and holding E to the eraser, for as long as the key is held. Opacity is per stroke: overlapping dabs within one stroke do not build up past it, and the eraser removes paint at that strength. With Pen pressure on, the pen itself tapers the stroke: the radius runs from the Minimum size up to the Brush size with pressure, so a stroke naturally starts thin, swells as you press, and thins again as you lift. The mouse has no pressure signal and always paints at the Brush size. Undo steps back one stroke at a time (Ctrl+Z).</p>
+        <p class="note" data-i18n="paintNote">The original art is never modified — paint sits on a transparent layer above it. “Paint on pattern” lays the textures out like a real pattern sheet in two pieces: the front and the back. Both pieces share the same flat coordinates, so a stroke crossing the front outline continues onto the back piece at the same outline position. The side — the turn between the two sheets — has no piece of its own: a dab that lands on the turn is split between the front and back layers by depth, weighted so the blend still shows at the strength you set — full strength on the sheets and all the way across the turn, the side's middle included. Which layer a dab feeds is decided by the flat picture — by signed distance from the outline — never by the 3D rim, so paint stays in place however the shape sliders move the rim afterwards. The back always has its own paint layer, whatever the back is set to (solid color, the front art, a back artwork or a pattern tile), and the Front / Back switch is always available. “Paint on model” paints the same layers by dragging directly on the 3D model, flowing across front, turn and back in one stroke; a drag that starts on the empty background still orbits the camera. Holding Alt switches to the eyedropper and holding E to the eraser, for as long as the key is held. Opacity is per stroke: overlapping dabs within one stroke do not build up past it, and the eraser removes paint at that strength. With Pen pressure on, the pen itself tapers the stroke: the radius runs from the Minimum size up to the Brush size with pressure, so a stroke naturally starts thin, swells as you press, and thins again as you lift. The mouse has no pressure signal and always paints at the Brush size. Undo steps back one stroke at a time (Ctrl+Z). The Carve tool works beside the paint, not in it: it records a signed height field for each piece, and the relief derivation adds it to the height the colours give, so grooves, embossing and stitch lines can be cut into the light without touching the illustration — clearing the paint leaves the carving, and Clear carve leaves the paint. Depth runs 0–0.50 in the same height units as a painted line's darkness; Level eases the field back toward flat a little at a time, and the Relief overlay on the pattern sheet shades the carving alone under a raking light. While a carve stroke is in progress, a cyan line traces the knife's path — on the model and on the pattern sheet — so you can see where you have already cut; it fades away when the stroke ends and is never part of the model.</p>
       </details>
     </div>
   </div>
   <div class="sec" id="sculptSec">
     <h2><span data-i18n="secSculpt">Sculpt</span></h2>
     <button id="sculptModeBtn" style="width:100%" data-i18n="sculptMode" aria-pressed="false">Sculpt mode</button>
-    <p class="note" id="sculptDiceNote" data-i18n="sculptDiceNote" hidden>Sculpting is for the Plush and Sphere shapes — the Dice shape keeps its flat faces, so sculpting is off here.</p>
     <div id="sculptTools" hidden>
       <div class="seg wrap" role="group" aria-label="Sculpt brush">
         <button id="sculptRaise" class="on" data-i18n="sculptRaise">Raise</button>
@@ -409,13 +436,13 @@
         <input type="range" id="sculptStrength" min="5" max="100" step="1" value="50">
         <span class="val" id="sculptStrengthVal">50%</span>
       </div>
-      <div class="row">
-        <button id="sculptUndoBtn" style="flex:1" data-i18n="paintUndo" disabled>Undo</button>
-        <button id="sculptClearBtn" style="flex:1" data-i18n="sculptClear" disabled>Clear sculpt</button>
+      <div class="row btnRow">
+        <button id="sculptUndoBtn" data-i18n="paintUndo" disabled>Undo</button>
+        <button id="sculptClearBtn" data-i18n="sculptClear" disabled>Clear sculpt</button>
       </div>
       <details class="fold">
         <summary data-i18n="noteToggle">About</summary>
-        <p class="note" data-i18n="sculptNote">Sculpting is recorded in the same 2D field as the drawing — a height offset for the front, one for the back, and an in-plane pull for Pinch — never as edits to the mesh itself. Change the Polygon count and the sculpt is simply re-sampled onto the new mesh, in the same place and with the same character; loading a new image clears it, like paint. Raise and Dent reach only as far as one stroke's strength: within a stroke, dabbing back and forth over the same spot adds nothing beyond that stroke's height, while separate strokes keep building (Raise itself has no ceiling). Dent stops at the shape's core: the total thickness never falls below twice the core floor, so the front and back can never punch through each other and no part can be sculpted away. Smooth and Flatten work on the total height and are recorded back as offsets, so they survive re-meshing too. Restore eases the recorded offsets back toward the generated shape a little at a time — it is graded, not instant; “Clear sculpt” resets everything at once. Pinch drags the material within the drawing plane only, and the bones and paint keep sampling the material underneath, so a pulled ear is still an ear. Every stroke is one Undo step (Ctrl+Z). In every preview — Normal and Clay mode included — the triangles inside the brush's reach are tinted cyan as you hover and sculpt, so the footprint is visible before a dab lands.</p>
+        <p class="note" data-i18n="sculptNote">Sculpting is recorded in the same 2D field as the drawing — a height offset for the front, one for the back, and an in-plane pull for Pinch — never as edits to the mesh itself. Change the Polygon count and the sculpt is simply re-sampled onto the new mesh, in the same place and with the same character; loading a new image clears it, like paint. Raise and Dent reach only as far as one stroke's strength: within a stroke, dabbing back and forth over the same spot adds nothing beyond that stroke's height, while separate strokes keep building (Raise itself has no ceiling). Dent stops before the two faces can meet: on Plush and Sphere it stops at the shape's core — the total thickness never falls below twice the core floor; on Dice the two faces share a single dent budget, so even a thin die can be dented fully from one side, yet the front and back can never punch through each other and no part can be sculpted away. Smooth and Flatten work on the total height and are recorded back as offsets, so they survive re-meshing too. Restore eases the recorded offsets back toward the generated shape a little at a time — it is graded, not instant; “Clear sculpt” resets everything at once. Pinch drags the material within the drawing plane only, and the bones and paint keep sampling the material underneath, so a pulled ear is still an ear. Every stroke is one Undo step (Ctrl+Z). In every preview — Normal and Clay mode included — the triangles inside the brush's reach are tinted cyan as you hover and sculpt, so the footprint is visible before a dab lands.</p>
       </details>
     </div>
   </div>
@@ -5194,8 +5221,11 @@ var renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(stage.clientWidth || innerWidth, stage.clientHeight || innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+// colour-faithful preview (v0.6.1): no tone mapping — ACES lifted and
+// desaturated every colour even at a light gain of 1.0, so the preview
+// now renders the artwork's own colours, with the light rig below
+// normalised to ≈1.0 total on a front-facing surface.
+renderer.toneMapping = THREE.NoToneMapping;
 stage.appendChild(renderer.domElement);
 
 // software rasterizers (audit previews) need a lighter pixel ratio
@@ -5239,6 +5269,26 @@ var controls;
    leave the horizon rolled; the pose is always recoverable —
    drag back the way you came, or double-click the view to reset
    it to the home pose (controls.reset()).
+   Axis lock: a drag can lock the rotation to a single axis
+   for that drag, in two ways. Shift+drag (mouse / pen) arms
+   the lock explicitly: the axis is chosen once, from the
+   drag's initial movement direction (the dominant component
+   after a few px), and held until the drag ends — releasing
+   Shift mid-drag does not unlock it. And ANY drag with no
+   modifier arms the same lock implicitly when its initial
+   movement is strongly axis-dominant — the dominant component
+   at least 3x the other within the first ~12 px of travel;
+   a drag that starts genuinely diagonal is decided free at
+   that same point and stays free. (The modifier-free path
+   exists because some hosts capture Shift+drag themselves,
+   before the page ever sees it.) A locked mostly-horizontal
+   drag yaws around the view's up axis only, a mostly-vertical
+   one pitches around the view's right axis only, so swinging
+   cleanly to a front / side / top view accumulates no roll.
+   The lock lives here in the orbit control, so it applies to
+   every orbit drag (including the empty-space drags in paint
+   / sculpt mode) and never to a claimed paint or sculpt
+   stroke.
    Zoom (wheel / pinch dolly, clamped to the old 1.2–9 range)
    and pan (right-drag / Ctrl-drag / two-finger) keep the
    behaviour and scale OrbitControls gave this page. */
@@ -5323,11 +5373,27 @@ controls = (function(){
     reset: reset,
     getState: function(){
       return { target: target.toArray(), offset: offset.toArray(), up: up.toArray(),
-               position: camera.position.toArray() };
+               position: camera.position.toArray(),
+               axisLock: lockAxis, lockArmed: lockArmed, lockMode: lockMode,
+               lockDecided: lockDecided };
     }
   };
   var pointers = new Map();
   var dragMode = 'rotate', pinchD = 0, pinchMid = null;
+  // Axis lock for the current rotate drag (see the header
+  // comment): lockMode is 'shift' (explicitly armed at
+  // pointerdown), 'auto' (any modifier-free drag, decided by
+  // the initial direction's dominance) or null (no candidate —
+  // after a pinch, rotation is simply free). While undecided,
+  // movement is buffered in lockAccX/Y and nothing rotates;
+  // the decision fixes lockAxis ('yaw' / 'pitch') or releases
+  // the drag as free (lockDecided with lockAxis still null).
+  var lockArmed = false, lockAxis = null, lockAccX = 0, lockAccY = 0;
+  var lockMode = null, lockDecided = false;
+  var LOCK_PX = 6; // Shift path: movement needed before the axis is decided
+  var AUTO_LOCK_PX = 12; // modifier-free path: travel within which dominance is judged
+  var AUTO_LOCK_RATIO = 3; // dominant component must be at least this x the other
+  function clearLock(){ lockArmed = false; lockAxis = null; lockAccX = 0; lockAccY = 0; lockMode = null; lockDecided = false; }
   el.style.touchAction = 'none';
   el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
   el.addEventListener('pointerdown', function(e){
@@ -5341,10 +5407,21 @@ controls = (function(){
       else dragMode = 'rotate';
     } else if (pointers.size >= 2){
       dragMode = 'dollypan';
+      clearLock();
       var pts = Array.from(pointers.values());
       pinchD = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       pinchMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
     } else dragMode = 'rotate';
+    // arm the axis lock for this drag: Shift (mouse / pen only —
+    // touch has no Shift) arms it explicitly; any other rotate
+    // drag arms the modifier-free 'auto' candidate, decided in
+    // pointermove from the initial direction's dominance and
+    // held until the drag ends even if Shift is released first.
+    if (dragMode === 'rotate' && pointers.size <= 1){
+      lockAxis = null; lockAccX = 0; lockAccY = 0; lockDecided = false;
+      if (e.shiftKey && e.pointerType !== 'touch'){ lockArmed = true; lockMode = 'shift'; }
+      else { lockArmed = false; lockMode = 'auto'; }
+    } else if (pointers.size <= 1) clearLock();
   });
   el.addEventListener('pointermove', function(e){
     if (!api.enabled || !pointers.has(e.pointerId)) return;
@@ -5361,7 +5438,32 @@ controls = (function(){
       return;
     }
     var h = el.clientHeight || innerHeight;
-    if (dragMode === 'rotate') rotate(-2 * Math.PI * dx / Math.max(1, h), -2 * Math.PI * dy / Math.max(1, h));
+    if (dragMode === 'rotate'){
+      var yawA = -2 * Math.PI * dx / Math.max(1, h);
+      var pitchA = -2 * Math.PI * dy / Math.max(1, h);
+      if (lockMode && !lockDecided){
+        // hold rotation until the drag's initial direction is
+        // decided, then commit the accumulated movement: to the
+        // one locked axis, or — an auto drag that started
+        // diagonal — to both axes at once (nothing is lost)
+        lockAccX += dx; lockAccY += dy;
+        var need = lockMode === 'shift' ? LOCK_PX : AUTO_LOCK_PX;
+        if (Math.hypot(lockAccX, lockAccY) < need) return;
+        lockDecided = true;
+        var adx = Math.abs(lockAccX), ady = Math.abs(lockAccY);
+        var dominant = Math.max(adx, ady) >= AUTO_LOCK_RATIO * Math.max(1e-9, Math.min(adx, ady));
+        if (lockMode === 'shift' || dominant){
+          lockAxis = adx >= ady ? 'yaw' : 'pitch';
+          if (lockAxis === 'yaw') rotate(-2 * Math.PI * lockAccX / Math.max(1, h), 0);
+          else rotate(0, -2 * Math.PI * lockAccY / Math.max(1, h));
+        } else {
+          rotate(-2 * Math.PI * lockAccX / Math.max(1, h), -2 * Math.PI * lockAccY / Math.max(1, h));
+        }
+      }
+      else if (lockAxis === 'yaw') rotate(yawA, 0);
+      else if (lockAxis === 'pitch') rotate(0, pitchA);
+      else rotate(yawA, pitchA);
+    }
     else if (dragMode === 'pan') pan(dx, dy);
     else if (dragMode === 'dolly') dollyBy(Math.exp(dy * 0.01));
   });
@@ -5369,6 +5471,7 @@ controls = (function(){
     pointers.delete(e.pointerId);
     if (pointers.size < 2){ pinchD = 0; pinchMid = null; }
     if (pointers.size === 1) dragMode = 'rotate';
+    if (pointers.size === 0) clearLock(); // the lock is per-drag
   }
   el.addEventListener('pointerup', pointerUp);
   el.addEventListener('pointercancel', pointerUp);
@@ -5394,7 +5497,10 @@ controls = (function(){
   return api;
 })();
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cbb2, 1.05));
+// light rig normalised to ≈1.0 total on a front-facing surface
+// (v0.6.1): key 0.95 + fill 0.30 + hemisphere 0.45 + env 0.23, so the
+// preview shows the artwork's colours rather than a lifted wash.
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cbb2, 0.45));
 // image-based light so the metal preset reads as metal, not black.
 // Built lazily (see initEnv) — PMREM generation is far too heavy to
 // sit on the page's first paint.
@@ -5408,9 +5514,9 @@ function initEnv(){
     if (state.body) state.body.mesh.material.forEach(function(m){ m.needsUpdate = true; });
   } catch (e) { /* lights alone still work */ }
 }
-var key = new THREE.DirectionalLight(0xfff2dd, 2.1); key.position.set(2.5, 3.5, 3); scene.add(key);
-var fill = new THREE.DirectionalLight(0xdde8ff, 0.65); fill.position.set(-3, 1.5, 2); scene.add(fill);
-var rim = new THREE.DirectionalLight(0xffffff, 0.9); rim.position.set(0, 2.5, -3); scene.add(rim);
+var key = new THREE.DirectionalLight(0xfff2dd, 0.95); key.position.set(2.5, 3.5, 3); scene.add(key);
+var fill = new THREE.DirectionalLight(0xdde8ff, 0.30); fill.position.set(-3, 1.5, 2); scene.add(fill);
+var rim = new THREE.DirectionalLight(0xffffff, 0.40); rim.position.set(0, 2.5, -3); scene.add(rim);
 
 var group = new THREE.Group();
 scene.add(group);
@@ -5804,7 +5910,7 @@ function bleedColors(ctx, w, h){
 /* height (luminance) -> tangent-space normal map via a Sobel filter.
    Deterministic image processing only; transparent pixels count as
    height 0 so the silhouette rim gets a slight bevel highlight. */
-function makeNormalMap(srcCanvas){
+function makeNormalMap(srcCanvas, carveField){
   var w = srcCanvas.width, h = srcCanvas.height;
   var sctx = srcCanvas.getContext('2d', { willReadFrequently:true });
   var sd = sctx.getImageData(0, 0, w, h).data;
@@ -5812,6 +5918,7 @@ function makeNormalMap(srcCanvas){
   for (var i = 0; i < w * h; i++){
     var a = sd[i*4+3] / 255;
     lum[i] = (0.299 * sd[i*4] + 0.587 * sd[i*4+1] + 0.114 * sd[i*4+2]) / 255 * a;
+    if (carveField) lum[i] += carveField[i] * a; // CARVE: height += carve x alpha (v0.7.0)
   }
   var out = document.createElement('canvas'); out.width = w; out.height = h;
   var octx = out.getContext('2d');
@@ -8826,9 +8933,19 @@ function contourFirstGeometry(G, light){
      parts-floor core of the lab's clamp rule). A profile LUT
      over depth lets dab-time field writes apply the same
      floor at any field point. Only the full build records
-     this; the light (floor-probing) build skips it. */
+     this; the light (floor-probing) build skips it.
+     DICE (v0.8.1, dicesculpt lab): recorded for Dice too.
+     When the wall exists, a rim point's two entries are its
+     wall corners (side +1 / -1, hz = rimHzF = the wall plane
+     W in field px, depth 0) — the wall is built from these
+     very vertices, so it follows the re-lift with gap 0 by
+     construction, and the depth-0 fade pins their z to ±W.
+     When R >= T the rim is shared and the single side-0
+     entry is already right. The build's Dice floor
+     parameters (T, Rc, W in field px) ride along: Dice
+     denting uses its own shared-budget floor, not coreT. */
   var sculptBaseData = null;
-  if (!light && !diceBuild){
+  if (!light){
     var nb0 = pos.length / 3;
     var sbMatX = new Float32Array(nb0), sbMatY = new Float32Array(nb0);
     var sbSide = new Int8Array(nb0), sbHz = new Float32Array(nb0);
@@ -8837,14 +8954,15 @@ function contourFirstGeometry(G, light){
     for (i = 0; i < n2; i++){
       var bfx = tri.pts[i].x, bfy = tri.pts[i].y;
       var bdep = tri.pts[i].rim ? 0 : bilin(field.depth, bfx, bfy);
-      if (tri.pts[i].rim){
+      if (tri.pts[i].rim && !diceWall){
         sbMatX[sbVid] = bfx; sbMatY[sbVid] = bfy; sbSide[sbVid] = 0;
         sbHz[sbVid] = 0; sbDepth[sbVid] = bdep; sbPoint[sbVid] = i; sbVid++;
       } else {
+        var bhz = tri.pts[i].rim ? rimHzF : hzF[i];
         sbMatX[sbVid] = bfx; sbMatY[sbVid] = bfy; sbSide[sbVid] = 1;
-        sbHz[sbVid] = hzF[i]; sbDepth[sbVid] = bdep; sbPoint[sbVid] = i; sbVid++;
+        sbHz[sbVid] = bhz; sbDepth[sbVid] = bdep; sbPoint[sbVid] = i; sbVid++;
         sbMatX[sbVid] = bfx; sbMatY[sbVid] = bfy; sbSide[sbVid] = -1;
-        sbHz[sbVid] = hzF[i]; sbDepth[sbVid] = bdep; sbPoint[sbVid] = i; sbVid++;
+        sbHz[sbVid] = bhz; sbDepth[sbVid] = bdep; sbPoint[sbVid] = i; sbVid++;
       }
     }
     var sbCoreT = Math.min(2.0, 0.6 * field.maxDepth);
@@ -8855,6 +8973,7 @@ function contourFirstGeometry(G, light){
     }
     var sbFloor = new Float32Array(nb0);
     for (i = 0; i < nb0; i++){
+      if (diceBuild){ sbFloor[i] = rimHzF; continue; } // Dice: the wall plane W; the shared-budget part is dynamic (see sculptSideFloorAt)
       var fd2 = Math.min(sbDepth[i], sbCoreT);
       var fpos = field.maxDepth > 0 ? fd2 / field.maxDepth * 1024 : 0;
       var fi0 = Math.min(1023, Math.floor(fpos));
@@ -8864,7 +8983,14 @@ function contourFirstGeometry(G, light){
       matX: sbMatX, matY: sbMatY, side: sbSide, hz: sbHz, depth: sbDepth,
       point: sbPoint, floorHz: sbFloor, coreT: sbCoreT, profLUT: sbLUT,
       depthArr: field.depth, depthMax: field.maxDepth,
-      pw: pw, ph: ph, s: s, cx: cx, cy: cy
+      pw: pw, ph: ph, s: s, cx: cx, cy: cy,
+      /* Dice floor parameters (field px), Dice builds only:
+         T, the clamped corner radius Rc (the shared dent
+         budget) and the wall plane W = T - Rc (= rimHzF) */
+      dice: diceBuild,
+      diceTf: diceBuild ? PROF.thick / s : 0,
+      diceRcF: diceBuild ? Math.min(Math.max(0.005, PROF.round), PROF.thick) / s : 0,
+      diceWf: diceBuild ? rimHzF : 0
     };
   }
   /* global orientation by signed volume */
@@ -10731,7 +10857,7 @@ function makeBodyMaterials(geoHint){
     var clayMat = function(){
       return new THREE.MeshStandardMaterial({
         color: CLAY_COLOR, roughness: CLAY_ROUGH, metalness: 0.0,
-        side: THREE.DoubleSide, envMapIntensity: 0.55
+        side: THREE.DoubleSide, envMapIntensity: 0.23
       });
     };
     if (hasBand) return [clayMat(), clayMat(), clayMat()];
@@ -10760,7 +10886,7 @@ function makeBodyMaterials(geoHint){
     normalMap: fNrmTex,
     normalScale: new THREE.Vector2(bv, bv),
     roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-    envMapIntensity: 0.55
+    envMapIntensity: 0.23
   });
   var back;
   if (state.backMode === 'mirror'){
@@ -10768,7 +10894,7 @@ function makeBodyMaterials(geoHint){
       map: fMapTex, normalMap: fNrmTex,
       normalScale: new THREE.Vector2(bv, bv),
       roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-      envMapIntensity: 0.55
+      envMapIntensity: 0.23
     });
   } else if (state.backMode === 'art' && state.backArt && state.backArt.texture){
     var bNrmTex = state.backArt.normalTex;
@@ -10781,14 +10907,14 @@ function makeBodyMaterials(geoHint){
       map: bMapTex, normalMap: bNrmTex,
       normalScale: new THREE.Vector2(bv, bv),
       roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-      envMapIntensity: 0.55
+      envMapIntensity: 0.23
     });
   } else if (state.backMode === 'tile' && state.backTile && state.backTile.texture){
     back = new THREE.MeshStandardMaterial({
       map: state.backTile.texture, normalMap: state.backTile.normalTex,
       normalScale: new THREE.Vector2(bv, bv),
       roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-      envMapIntensity: 0.55
+      envMapIntensity: 0.23
     });
   } else {
     // solid back (colour mode, or art / tile with nothing
@@ -10806,13 +10932,13 @@ function makeBodyMaterials(geoHint){
         map: sbTex.tex, normalMap: sbTex.nrmTex,
         normalScale: new THREE.Vector2(bv, bv),
         roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-        envMapIntensity: 0.55
+        envMapIntensity: 0.23
       });
     } else {
       back = new THREE.MeshStandardMaterial({
         color: state.img.edgeColor.clone().multiplyScalar(0.94),
         roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-        envMapIntensity: 0.55
+        envMapIntensity: 0.23
       });
     }
   }
@@ -10823,7 +10949,7 @@ function makeBodyMaterials(geoHint){
       map: bandBaseTex(true), normalMap: bandBaseTex(false),
       normalScale: new THREE.Vector2(bv, bv),
       roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-      envMapIntensity: 0.55
+      envMapIntensity: 0.23
     });
     return [front, bandMat, back];
   }
@@ -10857,6 +10983,7 @@ function applyClay(){
 }
 function disposeBody(){
   hideSculptHighlight();
+  carveTrailClear(); // the trajectory's points belong to the outgoing body's surface
   if (!state.body) return;
   var b = state.body;
   group.remove(b.mesh);
@@ -11794,13 +11921,72 @@ var paint = {
   compDirty: false, rafOn: false,
   regionStats: { regionDerives: 0, regionPixels: 0, fullDerives: 0,
                  partialUploads: 0, partialPixels: 0, fullUploads: 0,
-                 ttFlushes: 0, ttFlushPx: 0, ttFlushMs: 0 }
+                 ttFlushes: 0, ttFlushPx: 0, ttFlushMs: 0 },
+  /* carve (v0.7.0): a signed height field per piece beside the
+     paint layer — the carving knife. The derived height is
+     luminance(composite) + carve (both x alpha), so carving is
+     independent of the colours: clearing the paint leaves the
+     carving, clearing the carving returns the derivation to
+     the never-carved bytes. Session-only, like paint. */
+  carve: { front: null, back: null }, // per piece {field: Float32Array, w, h, key, empty}
+  carveFx: null,          // in-flight carve stroke, per piece: {front: fxRec|null, back: fxRec|null}
+  carveDir: 'groove',     // 'groove' (-1) | 'emboss' (+1) | 'level' (graded decay toward 0)
+  carveDepthPct: 40,      // Depth slider %: 0-100 -> 0-0.50 height units (default 40% = 0.20)
+  reliefOverlay: false,   // pattern view: shade the carve field alone under a raking light
+  carveShade: { front: null, back: null }, // cached relief-overlay canvases {canvas, field}
+  carveLog: []            // verification hook: one entry per carved dab
 };
+var CARVE_CLAMP = 2.0;
 var paintView = { scale: 1, w: 0, h: 0, cursor: null, sheet: null };
 
 function paintAnyPainted(){
-  return !!((paint.front && !paint.front.empty) || (paint.band && !paint.band.empty) || (paint.back && !paint.back.empty));
+  return !!((paint.front && !paint.front.empty) || (paint.band && !paint.band.empty) || (paint.back && !paint.back.empty)
+            || (paint.carve.front && !paint.carve.front.empty) || (paint.carve.back && !paint.carve.back.empty));
 }
+/* the back piece is engaged (its composite + derived normal
+   must reach the model and the GLB) when the back carries
+   paint OR carving — in tile / colour modes the stock back
+   otherwise has no planar texture at all */
+function paintBackEngaged(){
+  return !!((paint.back && !paint.back.empty) || (paint.carve.back && !paint.carve.back.empty));
+}
+function carveAnyCarved(){
+  return !!((paint.carve.front && !paint.carve.front.empty) || (paint.carve.back && !paint.carve.back.empty));
+}
+/* ---------------- carve fields (v0.7.0) ----------------
+   One signed Float32 height field per face piece, in the same
+   texture space (and the same layout key) as the paint layers.
+   Units are makeNormalMap's luminance-height units: 1.0 is the
+   full black-to-white range; commits clamp to +/-CARVE_CLAMP. */
+function carveRec(which){
+  if (which !== 'front' && which !== 'back') return null;
+  if (!state.img) return null;
+  var dims = paintLayoutDims();
+  var key = dims.key + '|' + which;
+  var old = paint.carve[which];
+  if (old && old.key === key) return old;
+  var nf = new Float32Array(dims.qw * dims.qh);
+  var empty = true;
+  if (old && old.w === dims.qw && old.h === dims.qh){ nf.set(old.field); empty = old.empty; } // same size: the carving survives a re-registration
+  var rec = { field: nf, w: dims.qw, h: dims.qh, key: key, empty: empty };
+  paint.carve[which] = rec;
+  paint.carveShade[which] = null;
+  return rec;
+}
+function carveScanEmpty(rec){
+  var f = rec.field;
+  for (var i = 0; i < f.length; i++) if (f[i] !== 0) return false;
+  return true;
+}
+/* the field the derivation reads for a piece: null when the
+   piece was never carved (or is back to zero), which keeps the
+   derivation on the exact pre-carve code path */
+function carveFieldFor(which){
+  var rec = paint.carve[which];
+  if (!rec || rec.empty) return null;
+  return rec.field;
+}
+function carveShadeDirty(which){ paint.carveShade[which] = null; }
 function paintPiecesList(){
   return paintLayoutDims().hasBand ? ['front', 'band', 'back'] : ['front', 'back'];
 }
@@ -11814,9 +12000,22 @@ function paintPiecesList(){
    around the faces like a real pattern sheet. Dice (no band)
    keeps the plain stacked layout with a gap. */
 var PAINT_SHEET_GAP = 14;
+/* Smart Object paint (v0.8.0, lab variant VC): the paint chain
+   — layers, composites, carve fields, derived normals — is held
+   INTERNALLY at PAINT_Q x the texture size in each axis (the
+   master: qw x qh piece px). Display and GLB export use a 1x
+   view of the master (tw x th, the texCanvas size), produced by
+   the dedicated box downsample (see vcDownColor / vcDownNormal);
+   the 14px bleed runs on that final 1x array, after the
+   downsample, exactly as it did before the master existed.
+   Every piece-space coordinate in the paint system (dab
+   centres, descriptor piece coords, sheet rects, undo snapshot
+   sizes) is a MASTER coordinate; tw/th remain the render size. */
+var PAINT_Q = 2;
 function paintLayoutDims(){
   var im = state.img;
   var tw = im.texCanvas.width, th = im.texCanvas.height;
+  var qw = tw * PAINT_Q, qh = th * PAINT_Q;
   var L = computeBandLayout(im);
   /* two-texture layout: there is no band piece. The layout
      still computes the band FIELD (L: territory radius M and
@@ -11825,21 +12024,21 @@ function paintLayoutDims(){
   var hasBand = false;
   var BW = hasBand ? L.BW : 0, BH = hasBand ? L.BH : 0;
   var gap = PAINT_SHEET_GAP;
-  var sheetW = Math.max(tw, BW), sheetH, bandY = 0, backY = th + gap;
+  var sheetW = Math.max(qw, BW), sheetH, bandY = 0, backY = qh + gap;
   if (hasBand){
-    bandY = Math.max(0, Math.round(th - L.M * L.scaleV));
-    backY = Math.round(bandY + (L.M + 2 * L.capTurn) * L.scaleV);
-    sheetH = backY + th;
+    bandY = Math.max(0, Math.round(qh - L.M * L.scaleV * PAINT_Q));
+    backY = Math.round(bandY + (L.M + 2 * L.capTurn) * L.scaleV * PAINT_Q);
+    sheetH = backY + qh;
   } else {
-    sheetH = th + gap + th;
+    sheetH = qh + gap + qh;
   }
-  return { tw: tw, th: th, L: L, hasBand: hasBand, BW: BW, BH: BH,
+  return { tw: tw, th: th, qw: qw, qh: qh, L: L, hasBand: hasBand, BW: BW, BH: BH,
            AW: tw, AH: th, // legacy fields (dice-sized layers read these)
            sheet: { W: sheetW, H: sheetH, gap: gap,
-                    front: { x: 0, y: 0, w: tw, h: th },
+                    front: { x: 0, y: 0, w: qw, h: qh },
                     band: hasBand ? { x: 0, y: bandY, w: BW, h: BH } : null,
-                    back: { x: 0, y: backY, w: tw, h: th } },
-           key: (L ? L.key : 'dice') + '|' + tw + 'x' + th + '|tt2' };
+                    back: { x: 0, y: backY, w: qw, h: qh } },
+           key: (L ? L.key : 'dice') + '|' + tw + 'x' + th + '|tt2|q' + PAINT_Q };
 }
 
 /* ---------------- paint layers ---------------- */
@@ -11847,7 +12046,7 @@ function ensureFrontLayer(){
   var dims = paintLayoutDims();
   var key = dims.key + '|front';
   if (paint.front && paint.front.key === key) return paint.front;
-  var c = document.createElement('canvas'); c.width = dims.tw; c.height = dims.th;
+  var c = document.createElement('canvas'); c.width = dims.qw; c.height = dims.qh;
   var rec = { canvas: c, ctx: c.getContext('2d', { willReadFrequently: true }),
               key: key, undo: [], empty: true, alphaCount: 0 };
   if (paint.front && !paint.front.empty){
@@ -11893,7 +12092,7 @@ function ensureBackLayer(){
   var dims = paintLayoutDims();
   var key = dims.key + '|back';
   if (paint.back && paint.back.key === key) return paint.back;
-  var c = document.createElement('canvas'); c.width = dims.tw; c.height = dims.th;
+  var c = document.createElement('canvas'); c.width = dims.qw; c.height = dims.qh;
   var rec = { canvas: c, ctx: c.getContext('2d', { willReadFrequently: true }),
               key: key, undo: [], empty: true, alphaCount: 0 };
   if (paint.back && !paint.back.empty){
@@ -11916,6 +12115,8 @@ function paintScanEmpty(rec){
 }
 function resetPaintOnImageChange(){
   paint.front = null; paint.band = null; paint.back = null; paint.pieces = null;
+  paint.carve = { front: null, back: null }; paint.carveFx = null; paint.carveShade = { front: null, back: null };
+  carveTrailClear();
   paint.undoGroups = [];
   resetSculptOnImageChange(); // sculpt fields belong to the previous image too
   bandLayoutCache = null; bandBaseCache = null;
@@ -11927,6 +12128,7 @@ function resetPaintOnImageChange(){
 }
 function resetBackPaintLayer(){
   paint.back = null;
+  paint.carve.back = null; paint.carveShade.back = null; // the back carving belongs to the previous back image too
   if (paint.target === 'back' && !backTargetAvailable()) paint.target = 'front';
   syncPaintControls();
   if (paint.on) renderPaintView();
@@ -12080,11 +12282,98 @@ function paintDepthAt(u){
   var t = (u - A) % (2 * P);
   return A + (t <= P ? t : 2 * P - t);
 }
+/* ---------------- VC downsample: master (2x) -> render (1x) ----------------
+   A dedicated single-pass 2x2 BOX filter — the lab's winner:
+   best or tied on line contrast, groove depth and wall tilt,
+   no ringing, and the cheapest of the kernels tried. Colour is
+   averaged PREMULTIPLIED (a transparent master texel contributes
+   no colour, only its share of alpha); normals are averaged in
+   vector space and renormalised after filtering. Region calls
+   expand the master rect to even boundaries first, so the 2x2
+   blocks align exactly and a region downsample is bit-identical
+   to the same region of a full one. The order against the bleed
+   is load-bearing: downsample FIRST, then TT_BLEED_PX on the
+   final 1x array (ttBleedPixels and friends are untouched). */
+function vcExpandRect(r, w, h){
+  var ex0 = Math.max(0, r[0] & ~1), ey0 = Math.max(0, r[1] & ~1);
+  var ex1 = Math.min(w - 1, r[2] | 1), ey1 = Math.min(h - 1, r[3] | 1);
+  return [ex0, ey0, ex1, ey1];
+}
+function vcDownColor(src, dst, r){
+  var e = vcExpandRect(r, src.width, src.height);
+  var ex0 = e[0], ey0 = e[1], ew = e[2] - ex0 + 1, eh = e[3] - ey0 + 1;
+  var dw = ew >> 1, dh = eh >> 1;
+  if (dw < 1 || dh < 1) return null;
+  var sd = src.getContext('2d', { willReadFrequently: true }).getImageData(ex0, ey0, ew, eh).data;
+  var dctx = dst.getContext('2d');
+  var oimg = dctx.createImageData(dw, dh), od = oimg.data;
+  var row = ew * 4;
+  for (var y = 0; y < dh; y++) for (var x = 0; x < dw; x++){
+    var i00 = (y * 2 * ew + x * 2) * 4;
+    var i10 = i00 + 4, i01 = i00 + row, i11 = i01 + 4;
+    var a0 = sd[i00 + 3], a1 = sd[i10 + 3], a2 = sd[i01 + 3], a3 = sd[i11 + 3];
+    var aSum = a0 + a1 + a2 + a3, o = (y * dw + x) * 4;
+    if (aSum > 0){
+      od[o]     = (sd[i00] * a0 + sd[i10] * a1 + sd[i01] * a2 + sd[i11] * a3) / aSum;
+      od[o + 1] = (sd[i00 + 1] * a0 + sd[i10 + 1] * a1 + sd[i01 + 1] * a2 + sd[i11 + 1] * a3) / aSum;
+      od[o + 2] = (sd[i00 + 2] * a0 + sd[i10 + 2] * a1 + sd[i01 + 2] * a2 + sd[i11 + 2] * a3) / aSum;
+    }
+    od[o + 3] = aSum * 0.25;
+  }
+  dctx.putImageData(oimg, ex0 >> 1, ey0 >> 1);
+  return { x: ex0 >> 1, y: ey0 >> 1, w: dw, h: dh };
+}
+function vcDownNormal(src, dst, r){
+  var e = vcExpandRect(r, src.width, src.height);
+  var ex0 = e[0], ey0 = e[1], ew = e[2] - ex0 + 1, eh = e[3] - ey0 + 1;
+  var dw = ew >> 1, dh = eh >> 1;
+  if (dw < 1 || dh < 1) return null;
+  var sd = src.getContext('2d', { willReadFrequently: true }).getImageData(ex0, ey0, ew, eh).data;
+  var dctx = dst.getContext('2d');
+  var oimg = dctx.createImageData(dw, dh), od = oimg.data;
+  var row = ew * 4;
+  for (var y = 0; y < dh; y++) for (var x = 0; x < dw; x++){
+    var i00 = (y * 2 * ew + x * 2) * 4;
+    var idx = [i00, i00 + 4, i00 + row, i00 + row + 4];
+    var nx = 0, ny = 0, nz = 0;
+    for (var k = 0; k < 4; k++){
+      nx += sd[idx[k]] * (2 / 255) - 1;
+      ny += sd[idx[k] + 1] * (2 / 255) - 1;
+      nz += sd[idx[k] + 2] * (2 / 255) - 1;
+    }
+    var il = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    if (il < 1e-9){ nx = 0; ny = 0; nz = 1; il = 1; }
+    var o = (y * dw + x) * 4;
+    od[o]     = Math.round((nx / il * 0.5 + 0.5) * 255);
+    od[o + 1] = Math.round((ny / il * 0.5 + 0.5) * 255);
+    od[o + 2] = Math.round((nz / il * 0.5 + 0.5) * 255);
+    od[o + 3] = 255;
+  }
+  dctx.putImageData(oimg, ex0 >> 1, ey0 >> 1);
+  return { x: ex0 >> 1, y: ey0 >> 1, w: dw, h: dh };
+}
+/* the 1x render views of a piece (what the model samples and
+   the GLB embeds); the master canvases stay the source of truth */
+function pieceRenderCanvas(pr){ return pr ? (pr.comp1 || pr.comp) : null; }
+function pieceRenderNormal(pr){ return pr ? (pr.derNrm1 || pr.derNrm || pr.nrm) : null; }
+function syncPieceRender(pr, r){
+  if (!pr || !pr.comp1) return null;
+  return vcDownColor(pr.comp, pr.comp1, r || [0, 0, pr.comp.width - 1, pr.comp.height - 1]);
+}
+function syncPieceRenderNormal(pr, r){
+  if (!pr || !pr.derNrm || !pr.derNrm1) return null;
+  return vcDownNormal(pr.derNrm, pr.derNrm1, r || [0, 0, pr.derNrm.width - 1, pr.derNrm.height - 1]);
+}
+
 /* the pieces: per piece, the base canvas (colour + normal), the
    composite canvas (base + paint layer) and its textures, plus
    the derived-normal state. Rebuilt when the layout key or a
    base canvas changes; the composites are redrawn from the
-   layers, which live independently. */
+   layers, which live independently. Since v0.8.0 the composite
+   (pr.comp) and the derived normal (pr.derNrm) are the 2x
+   MASTERS; pr.comp1 / pr.derNrm1 are their 1x render views and
+   pr.tex / pr.derTex are built over the views, so display
+   texture sizes and GPU cost are exactly what they were. */
 function pieceRec(which){
   var P = paint.pieces;
   return P ? P[which] : null;
@@ -12107,14 +12396,16 @@ function ensurePieces(){
   function mkPiece(base, nrm, w, h){
     if (!base) return null;
     var comp = document.createElement('canvas'); comp.width = w; comp.height = h;
-    return { base: base, nrm: nrm, comp: comp,
-             derNrm: null, derTex: null, derDirty: null, derFull: null,
-             tex: makeCanvasTex(comp, true), nrmTex: nrm ? makeCanvasTex(nrm, false) : null };
+    var comp1 = document.createElement('canvas');
+    comp1.width = Math.max(1, Math.round(w / PAINT_Q)); comp1.height = Math.max(1, Math.round(h / PAINT_Q));
+    return { base: base, nrm: nrm, comp: comp, comp1: comp1,
+             derNrm: null, derNrm1: null, derTex: null, derDirty: null, derFull: null,
+             tex: makeCanvasTex(comp1, true), nrmTex: nrm ? makeCanvasTex(nrm, false) : null };
   }
   P = { key: dims.key, dims: dims, srcF: srcF, srcB: srcB, bandBase: bandBase, derDeferred: false,
-        front: mkPiece(srcF, paintFrontNormalCanvas(), dims.tw, dims.th),
+        front: mkPiece(srcF, paintFrontNormalCanvas(), dims.qw, dims.qh),
         band: bandBase ? mkPiece(bandBase.color, bandBase.normal, dims.BW, dims.BH) : null,
-        back: srcB ? mkPiece(srcB, paintBackNormalCanvas(), dims.tw, dims.th) : null };
+        back: srcB ? mkPiece(srcB, paintBackNormalCanvas(), dims.qw, dims.qh) : null };
   if (P.band){ // band u wraps (seam representatives, see bandBaseTex)
     P.band.tex.wrapS = THREE.RepeatWrapping;
     if (P.band.nrmTex) P.band.nrmTex.wrapS = THREE.RepeatWrapping;
@@ -12134,7 +12425,9 @@ function ensurePieces(){
 var paintFxScratch = null;
 function drawLayerComposite(ctx, which, baseCanvas, layerRec){
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.drawImage(baseCanvas, 0, 0);
+  // the base art lives at render size (1x); the master composite
+  // is PAINT_Q x, so the base is drawn UPSCALED into it (VC)
+  ctx.drawImage(baseCanvas, 0, 0, ctx.canvas.width, ctx.canvas.height);
   var fx = paint.fx && paint.fx[which];
   if (!fx){ if (layerRec) ctx.drawImage(layerRec.canvas, 0, 0); return; }
   if (fx.erase){
@@ -12168,6 +12461,7 @@ function updatePaintComposite(which, rect){
   if (!pr) return;
   if (rect){ updatePaintCompositeRegion(which, rect); return; }
   drawLayerComposite(pr.comp.getContext('2d'), which, pr.base, paint[which]);
+  syncPieceRender(pr); // master -> 1x render view (full box downsample)
   pr.tex.needsUpdate = true;
   paint.regionStats.fullUploads++;
 }
@@ -12242,7 +12536,10 @@ function updatePaintCompositeRegion(which, r){
   var w = x1 - x0 + 1, h = y1 - y0 + 1;
   var ctx = comp.getContext('2d');
   ctx.clearRect(x0, y0, w, h);
-  ctx.drawImage(base, x0, y0, w, h, x0, y0, w, h);
+  // the base is render-size (1x): the master region maps back
+  // through the base/composite ratio (VC upscale, region form)
+  var bsx = base.width / comp.width, bsy = base.height / comp.height;
+  ctx.drawImage(base, x0 * bsx, y0 * bsy, w * bsx, h * bsy, x0, y0, w, h);
   var fx = paint.fx && paint.fx[which];
   if (!fx){
     if (layerRec) ctx.drawImage(layerRec.canvas, x0, y0, w, h, x0, y0, w, h);
@@ -12272,10 +12569,14 @@ function updatePaintCompositeRegion(which, r){
     ctx.drawImage(fx.canvas, x0, y0, w, h, x0, y0, w, h);
     ctx.restore();
   }
-  if (tex){
-    if (uploadCanvasTexRegion(tex, comp, { x: x0, y: y0, w: w, h: h })){
+  // VC: box-downsample the touched master region into the 1x
+  // render view (expanded to even master boundaries, so the box
+  // alignment is exact) and upload only that 1x region
+  var r1 = syncPieceRender(pr, [x0, y0, x1, y1]);
+  if (tex && r1){
+    if (uploadCanvasTexRegion(tex, pr.comp1, r1)){
       paint.regionStats.partialUploads++;
-      paint.regionStats.partialPixels += w * h;
+      paint.regionStats.partialPixels += r1.w * r1.h;
     } else {
       tex.needsUpdate = true;
       paint.regionStats.fullUploads++;
@@ -12304,7 +12605,7 @@ function paintMarkDerivedDirty(which, rect){
    the back piece instead — those, and only those, are rewritten
    here (from the vertex position, like a sheet vertex). */
 function computePaintUVs(geo, dims){
-  var uvKey = dims.key + '|bk' + ((paint.back && !paint.back.empty) ? 1 : 0);
+  var uvKey = dims.key + '|bk' + (paintBackEngaged() ? 1 : 0);
   if (geo.userData.paintUV && geo.userData.paintUVKey === uvKey) return geo.userData.paintUV;
   var im = state.img;
   var pos = geo.getAttribute('position');
@@ -12313,7 +12614,7 @@ function computePaintUVs(geo, dims){
     cx: (im.minX + im.maxX) / 2, cy: (im.minY + im.maxY) / 2 };
   var pw = proj.pw, ph = proj.ph, s = proj.s;
   var out = new Float32Array(uv.array);
-  if (paint.back && !paint.back.empty && kind){
+  if (paintBackEngaged() && kind){
     for (var i = 0; i < uv.count; i++){
       if (kind.getX(i) !== 2) continue;
       var bkX = pos.getX(i) / s + proj.cx, bkY = proj.cy - pos.getY(i) / s;
@@ -12363,7 +12664,7 @@ function applyPaintToBody(){
   var mats = mesh.material;
   var hasBandMats = mats.length === 3;
   var backIdx = hasBandMats ? 2 : 1;
-  var backPainted = !!(paint.back && !paint.back.empty);
+  var backPainted = paintBackEngaged();
   if (!backPainted && state.backMode !== 'mirror' && state.backMode !== 'art' && mesh.userData.paintBackOverride){
     // tile / colour mode and the back paint is gone again: the
     // stock back material (tile texture or plain colour) cannot
@@ -12417,8 +12718,8 @@ function applyPaintToBody(){
    that was only region-updated, so exports are always exact.
    With empty layers nothing here runs and the stock maps (and
    the GLB) stay byte-identical. */
-function deriveCompositeNormal(compCanvas){
-  var n = makeNormalMap(compCanvas);
+function deriveCompositeNormal(compCanvas, carveField){
+  var n = makeNormalMap(compCanvas, carveField || null);
   if (n.tex) n.tex.dispose();
   var faded = makeEdgeFadedNormal(compCanvas, n.canvas);
   if (faded){ if (faded.tex) faded.tex.dispose(); return faded.canvas; }
@@ -12447,7 +12748,7 @@ function deriveFadeGrid(w, h){
    can see the change from there), so the whole canvas stays
    pixel-identical to a from-scratch derivation. Returns the
    patched rect [x0, y0, x1, y1]. */
-function deriveCompositeNormalRegion(compCanvas, derCanvas, core){
+function deriveCompositeNormalRegion(compCanvas, derCanvas, core, carveField){
   var w = compCanvas.width, h = compCanvas.height;
   var fg = deriveFadeGrid(w, h);
   var expand = 1 + fg.R * 3 * fg.F + fg.F;
@@ -12462,6 +12763,7 @@ function deriveCompositeNormalRegion(compCanvas, derCanvas, core){
   for (var i = 0; i < sw * sh; i++){
     var a = sd[i * 4 + 3] / 255;
     lum[i] = (0.299 * sd[i * 4] + 0.587 * sd[i * 4 + 1] + 0.114 * sd[i * 4 + 2]) / 255 * a;
+    if (carveField) lum[i] += carveField[(sy0 + ((i / sw) | 0)) * w + (sx0 + (i % sw))] * a; // CARVE
   }
   function L(x, y){
     x = Math.max(0, Math.min(w - 1, x)); y = Math.max(0, Math.min(h - 1, y));
@@ -12532,7 +12834,7 @@ function deriveCompositeNormalRegion(compCanvas, derCanvas, core){
 function refreshDerivedNormals(forceFull){
   var P = paint.pieces;
   if (!P) return;
-  if (paint.fx){ P.derDeferred = true; return; } // mid-stroke: the commit at stroke end re-derives
+  if (paint.fx || paint.carveFx){ P.derDeferred = true; return; } // mid-stroke: the commit at stroke end re-derives
   if (!paintAnyPainted()){
     ['front', 'band', 'back'].forEach(function(w){ var pr = P[w]; if (pr) pr.derDirty = null; });
     return;
@@ -12547,26 +12849,36 @@ function refreshDerivedNormals(forceFull){
     if (forceFull && der && fullKey === key){ clearDirty(); return; }
     if (!forceFull && der && !dirty) return;
     if (!forceFull && der && dirty && dirty !== 'full'){
-      var patch = deriveCompositeNormalRegion(comp, der, dirty);
-      var pw = patch[2] - patch[0] + 1, ph = patch[3] - patch[1] + 1;
-      if (tex){
-        if (uploadCanvasTexRegion(tex, der, { x: patch[0], y: patch[1], w: pw, h: ph })){
+      var patch = deriveCompositeNormalRegion(comp, der, dirty, carveFieldFor(which));
+      // VC: the derivation ran on the 2x master; box-downsample
+      // the corresponding region into the 1x render normal and
+      // upload only that region (the texture lives over the view)
+      var r1 = syncPieceRenderNormal(pr, patch);
+      if (tex && r1){
+        if (uploadCanvasTexRegion(tex, pr.derNrm1, r1)){
           paint.regionStats.partialUploads++;
-          paint.regionStats.partialPixels += pw * ph;
+          paint.regionStats.partialPixels += r1.w * r1.h;
         } else { tex.needsUpdate = true; paint.regionStats.fullUploads++; }
       }
       paint.regionStats.regionDerives++;
-      paint.regionStats.regionPixels += pw * ph;
+      paint.regionStats.regionPixels += (patch[2] - patch[0] + 1) * (patch[3] - patch[1] + 1);
       clearDirty();
       return;
     }
     // full derivation for this piece (first derivation, a 'full'
     // dirty mark from undo / clear, or the export guarantee)
     if (tex) tex.dispose();
-    var nc = deriveCompositeNormal(comp);
-    var nt = makeCanvasTex(nc, false);
+    var nc = deriveCompositeNormal(comp, carveFieldFor(which));
+    pr.derNrm = nc; // the 2x master derived normal
+    if (!pr.derNrm1){
+      pr.derNrm1 = document.createElement('canvas');
+      pr.derNrm1.width = Math.max(1, Math.round(nc.width / PAINT_Q));
+      pr.derNrm1.height = Math.max(1, Math.round(nc.height / PAINT_Q));
+    }
+    syncPieceRenderNormal(pr); // master -> 1x render normal (full box downsample)
+    var nt = makeCanvasTex(pr.derNrm1, false);
     if (which === 'band') nt.wrapS = THREE.RepeatWrapping; // seam representatives
-    pr.derNrm = nc; pr.derTex = nt; pr.derFull = key;
+    pr.derTex = nt; pr.derFull = key;
     paint.regionStats.fullDerives++;
     clearDirty();
   }
@@ -12628,8 +12940,81 @@ function renderPaintView(){
       ctx.restore();
     }
   });
+  // relief overlay (v0.7.0): the carve field alone, Sobel-shaded
+  // under a fixed raking light, composited at ~55% over each
+  // piece so the flat sheet stays honest about what was carved
+  // and which way it goes
+  if (paint.reliefOverlay){
+    ['front', 'back'].forEach(function(w){
+      var shade = carveShadeCanvas(w), off = sheet[w];
+      if (!shade || !off) return;
+      ctx.save();
+      ctx.globalAlpha = 0.55;
+      ctx.drawImage(shade, off.x * paintView.scale, off.y * paintView.scale,
+                    off.w * paintView.scale, off.h * paintView.scale);
+      ctx.restore();
+    });
+  }
+  // the in-flight carve stroke's coverage mask, tinted by
+  // direction, so a carve stroke is visible on the sheet while
+  // it is drawn (its relief itself lands at commit, like
+  // paint's derived relief does)
+  if (paint.carveFx){
+    ['front', 'back'].forEach(function(w){
+      var fx = paint.carveFx[w], off = sheet[w];
+      if (!fx || !fx.bounds || !off) return;
+      var b = fx.bounds, bw = b[2] - b[0] + 1, bh = b[3] - b[1] + 1;
+      if (!carveFxScratch) carveFxScratch = document.createElement('canvas');
+      var sc = carveFxScratch;
+      if (sc.width !== bw || sc.height !== bh){ sc.width = bw; sc.height = bh; }
+      var sctx = sc.getContext('2d');
+      var simg = sctx.createImageData(bw, bh), sd2 = simg.data;
+      var rgb = paint.carveDir === 'emboss' ? [255, 255, 255] : paint.carveDir === 'level' ? [199, 91, 40] : [30, 30, 42];
+      for (var yy = 0; yy < bh; yy++) for (var xx = 0; xx < bw; xx++){
+        var m = fx.mask[(b[1] + yy) * fx.rec.w + (b[0] + xx)];
+        if (!m) continue;
+        var o = (yy * bw + xx) * 4;
+        sd2[o] = rgb[0]; sd2[o + 1] = rgb[1]; sd2[o + 2] = rgb[2]; sd2[o + 3] = Math.round(m * 0.62);
+      }
+      sctx.putImageData(simg, 0, 0);
+      ctx.drawImage(sc, (off.x + b[0]) * paintView.scale, (off.y + b[1]) * paintView.scale,
+                    bw * paintView.scale, bh * paintView.scale);
+    });
+  }
+  // the carve stroke's trajectory (v0.7.1): a cyan polyline
+  // through the stroke's dab centres, per piece in piece
+  // coordinates — over the piece and over the Relief overlay,
+  // so where the knife has already been stays visible while
+  // the stroke runs. A rim-crossing stroke has fed both
+  // pieces, so each piece draws its own segment. The alpha
+  // follows the fade once the stroke has ended.
+  if (carveTrail.seg.front.length || carveTrail.seg.back.length){
+    ctx.save();
+    ctx.strokeStyle = 'rgba(0,208,255,' + (0.9 * carveTrail.alpha).toFixed(3) + ')';
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.lineWidth = Math.max(1.2, 1.8 * dpr);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ['front', 'back'].forEach(function(w){
+      var segPts = carveTrail.seg[w], off = sheet[w];
+      if (!off || !segPts.length) return;
+      if (segPts.length === 1){
+        ctx.beginPath();
+        ctx.arc((off.x + segPts[0].x) * paintView.scale, (off.y + segPts[0].y) * paintView.scale,
+                Math.max(1.2, 1.8 * dpr), 0, 6.2832);
+        ctx.fill();
+        return;
+      }
+      ctx.beginPath();
+      segPts.forEach(function(p, i){
+        var x = (off.x + p.x) * paintView.scale, y = (off.y + p.y) * paintView.scale;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
   var im = state.img;
-  var sxT = dims.tw / im.pw, syT = dims.th / im.ph;
+  var sxT = dims.qw / im.pw, syT = dims.qh / im.ph;
   if (paintView.loopsKey !== imgSerial || !paintView.loops)
     paintView.loops = traceMaskLoops(im.mask, im.pw, im.ph);
   paintView.loopsKey = imgSerial;
@@ -12694,7 +13079,7 @@ function renderPaintView(){
    inside the silhouette), front (branch). */
 function surfDescFromPlanar(px, py, frontBranch){
   var dims = paintLayoutDims(), im = state.img;
-  var fx = px / (dims.tw / im.pw) - 0.5, fy = py / (dims.th / im.ph) - 0.5;
+  var fx = px / (dims.qw / im.pw) - 0.5, fy = py / (dims.qh / im.ph) - 0.5;
   if (!dims.L) return { fx: fx, fy: fy, v: frontBranch ? -1e18 : 1e18, uArc: 0, delta: 0, front: frontBranch };
   var bc = bandCoordsAt(dims.L, fx, fy, frontBranch);
   return { fx: fx, fy: fy, v: bc.v, uArc: bc.uArc, delta: bc.delta, reach: bc.reach,
@@ -12712,7 +13097,7 @@ function surfDescFromBandPx(bx, by){
 function descPieceCoords(desc, which){
   var dims = paintLayoutDims(), im = state.img;
   if (which === 'band') return { x: desc.uArc * dims.L.scaleU, y: desc.v * dims.L.scaleV };
-  return { x: (desc.fx + 0.5) * (dims.tw / im.pw), y: (desc.fy + 0.5) * (dims.th / im.ph) };
+  return { x: (desc.fx + 0.5) * (dims.qw / im.pw), y: (desc.fy + 0.5) * (dims.qh / im.ph) };
 }
 /* ================= the paint recording rule (two textures) ================
    There are TWO pieces, front and back, and both are planar:
@@ -12778,7 +13163,7 @@ function descRecord(desc, r, onSurface){
   if (!L) return [{ piece: desc.front ? 'front' : 'back', alpha: 1 }];
   if (desc.delta > 0) return [{ piece: desc.front ? 'front' : 'back', alpha: 1 }];
   if (!onSurface){
-    var rImg = r / (dims.th / state.img.ph);
+    var rImg = r / (dims.qh / state.img.ph);
     if (desc.delta < -(L.capTurn + rImg + 1.5)) return []; // the disc cannot reach the turn
   }
   var w = descTurnW(desc), out = [];
@@ -13034,6 +13419,347 @@ function commitStrokeFX(){
   if (any) paint.version++;
   return any;
 }
+/* ---------------- carve stroke trajectory (v0.7.1) ----------------
+   While a carve stroke runs, a cyan line traces the path the
+   knife has taken through the stroke's dab centres — carving
+   changes only the relief shading, so without it the part of
+   the stroke already cut is hard to see mid-stroke. On the
+   model it is a THREE.Line through the dabs' surface points
+   (mesh-local coordinates, the sculpt footprint highlight's
+   cyan and its polygon-offset approach, so it hugs the
+   surface and never z-fights); on the pattern sheet it is a
+   polyline per piece through the dab centres in piece
+   coordinates, drawn over the piece and over the Relief
+   overlay. A rim-crossing stroke feeds both pieces, so each
+   piece shows its own segment; on the model the path is one
+   continuous line around the turn, because each dab's 3D
+   point is interpolated between the two surface hits that
+   bracket it in the stamp that placed it. When the stroke
+   ends the line fades out over ~1s and is removed. Display
+   only: the trail lives in its own arrays and its own scene
+   object — never in the carve fields, the undo groups, or
+   any export. Applies to all three carve directions, since
+   it is recorded at the one funnel every carve dab passes
+   through (carveDab). */
+var carveTrail = {
+  active: false, fading: false, alpha: 1, fadeT0: 0, raf: 0,
+  seg: { front: [], back: [] }, // per piece: dab centres {x, y} in piece px
+  pts: [],                      // model strokes: dab surface points (mesh-local)
+  line: null, mat: null, posArr: null, cap: 0
+};
+var CARVE_TRAIL_FADE_MS = 1000;
+var CARVE_TRAIL_OPACITY = 0.95;
+function carveTrailEnsureLine(){
+  if (carveTrail.line) return;
+  var geo = new THREE.BufferGeometry();
+  var mat = new THREE.LineBasicMaterial({
+    color: SCULPT_HL_COLOR, transparent: true, opacity: CARVE_TRAIL_OPACITY,
+    depthWrite: false,
+    // the sculpt highlight's approach: pull the line toward
+    // the camera in depth so it wins over the surface it hugs
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4
+  });
+  var line = new THREE.Line(geo, mat);
+  line.frustumCulled = false;
+  line.renderOrder = 11; // over the body and the sculpt footprint (9 / 10)
+  line.visible = false;
+  group.add(line);
+  carveTrail.line = line; carveTrail.mat = mat;
+}
+function carveTrailBegin(){
+  if (carveTrail.raf) cancelAnimationFrame(carveTrail.raf);
+  carveTrail.raf = 0;
+  carveTrail.fading = false; carveTrail.alpha = 1; carveTrail.active = true;
+  carveTrail.seg.front.length = 0; carveTrail.seg.back.length = 0;
+  carveTrail.pts.length = 0;
+  if (carveTrail.line){
+    carveTrail.line.visible = false;
+    carveTrail.line.geometry.setDrawRange(0, 0);
+    carveTrail.mat.opacity = CARVE_TRAIL_OPACITY;
+  }
+}
+/* one dab centre joins the trail: its piece segment always,
+   its surface point when the stamp supplied one (model view).
+   A turn dab feeds both pieces at the same planar address and
+   the same surface point, so consecutive duplicates are
+   dropped from the 3D path (the 2D segments are per piece and
+   keep theirs). */
+function carveTrailRecord(target, x, y, p3){
+  if (!carveTrail.active) carveTrailBegin();
+  if (target === 'front' || target === 'back')
+    carveTrail.seg[target].push({ x: x, y: y });
+  if (!p3) return;
+  var pts = carveTrail.pts, last = pts[pts.length - 1];
+  if (last && last.distanceToSquared(p3) < 1e-12) return;
+  pts.push(p3.clone());
+  carveTrailEnsureLine();
+  var n = pts.length;
+  if (n > carveTrail.cap){
+    var cap = Math.max(256, carveTrail.cap * 2);
+    while (cap < n) cap *= 2;
+    carveTrail.posArr = new Float32Array(cap * 3);
+    for (var i = 0; i < n; i++){
+      carveTrail.posArr[i * 3] = pts[i].x;
+      carveTrail.posArr[i * 3 + 1] = pts[i].y;
+      carveTrail.posArr[i * 3 + 2] = pts[i].z;
+    }
+    carveTrail.cap = cap;
+    carveTrail.line.geometry.setAttribute('position', new THREE.BufferAttribute(carveTrail.posArr, 3));
+  } else {
+    carveTrail.posArr[(n - 1) * 3] = p3.x;
+    carveTrail.posArr[(n - 1) * 3 + 1] = p3.y;
+    carveTrail.posArr[(n - 1) * 3 + 2] = p3.z;
+    carveTrail.line.geometry.getAttribute('position').needsUpdate = true;
+  }
+  carveTrail.line.geometry.setDrawRange(0, n);
+  carveTrail.line.visible = n >= 2;
+  poke();
+}
+/* stroke end (from commitCarveStrokeFX, the one commit every
+   carve stroke passes through): fade the trail out over ~1s,
+   then remove it from both views */
+function carveTrailFinish(){
+  carveTrail.active = false;
+  if (!carveTrail.pts.length && !carveTrail.seg.front.length && !carveTrail.seg.back.length){
+    carveTrailClear();
+    return;
+  }
+  if (carveTrail.raf) cancelAnimationFrame(carveTrail.raf);
+  carveTrail.fading = true;
+  carveTrail.fadeT0 = performance.now();
+  var step = function(){
+    carveTrail.raf = 0;
+    var k = 1 - (performance.now() - carveTrail.fadeT0) / CARVE_TRAIL_FADE_MS;
+    if (k <= 0){ carveTrailClear(); renderPaintView(); poke(); return; }
+    carveTrail.alpha = k;
+    if (carveTrail.mat) carveTrail.mat.opacity = CARVE_TRAIL_OPACITY * k;
+    renderPaintView();
+    poke(); // keep the on-demand renderer awake for the fade
+    carveTrail.raf = requestAnimationFrame(step);
+  };
+  carveTrail.raf = requestAnimationFrame(step);
+}
+function carveTrailClear(){
+  if (carveTrail.raf) cancelAnimationFrame(carveTrail.raf);
+  carveTrail.raf = 0;
+  carveTrail.active = false; carveTrail.fading = false; carveTrail.alpha = 1;
+  carveTrail.seg.front.length = 0; carveTrail.seg.back.length = 0;
+  carveTrail.pts.length = 0;
+  if (carveTrail.line){
+    carveTrail.line.visible = false;
+    carveTrail.line.geometry.setDrawRange(0, 0);
+  }
+}
+
+/* ---------------- carve strokes (v0.7.0) ----------------
+   The carve stroke is the paint stroke's twin: dabs are
+   rasterised by the VERBATIM paintMaskDab into a per-piece
+   coverage mask (max-combined, so within one stroke the depth
+   can never exceed the set depth however much the stroke
+   overlaps itself — paint's opacity semantics), and at stroke
+   end the mask is committed into the piece's carve field:
+   field += sign * depth * coverage, clamped to +/-CARVE_CLAMP.
+   'level' instead relaxes the field toward 0 by coverage
+   (strength 1, the lab's graded eraser: the flat centre of a
+   dab clears in one pass, the soft rim keeps at most a quarter
+   of the depth per pass — hence the explicit Clear carve).
+   Routing is the callers' decision exactly as for paint: the
+   descriptor rule (descRecord) decides which piece(s) a dab
+   feeds, so a turn dab splits front/back by the depth weight
+   w with the same compensation, and a rim-crossing stroke is
+   ONE undo group across both pieces (see pushCarveUndo). */
+function carveStrokeFX(target){
+  if (!paint.carveFx) paint.carveFx = { front: null, back: null };
+  var fx = paint.carveFx[target];
+  if (fx) return fx;
+  var rec = carveRec(target);
+  if (!rec) return null;
+  pushCarveUndo(target);
+  var dummy = document.createElement('canvas');
+  dummy.width = rec.w; dummy.height = rec.h;
+  fx = { target: target, rec: rec,
+         mask: new Uint8Array(rec.w * rec.h),
+         canvas: dummy, dirty: null, bounds: null };
+  paint.carveFx[target] = fx;
+  return fx;
+}
+function carveDab(x, y, r, e, target, ell, alphaScale, p3){
+  paint.carveLog.push({ type: e ? e.pointerType : 'mouse',
+    r: Math.round(r * 100) / 100,
+    x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10,
+    target: target, dir: paint.carveDir, depth: Math.round(paint.carveDepthPct / 100 * 0.5 * 1000) / 1000,
+    alpha: alphaScale == null ? 1 : Math.round(alphaScale * 1000) / 1000 });
+  if (paint.carveLog.length > 600) paint.carveLog.shift();
+  var fx = carveStrokeFX(target);
+  if (!fx) return;
+  carveTrailRecord(target, x, y, p3 || null); // v0.7.1: the stroke's trajectory guide
+  paintMaskDab(fx, x, y, r, ell || null, alphaScale);
+  paint.compDirty = true; // drives the flush that previews the mask in the pattern view
+}
+function commitCarveStrokeFX(){
+  if (!paint.carveFx) return false;
+  var fxs = paint.carveFx;
+  paint.carveFx = null;
+  var depth = paint.carveDepthPct / 100 * 0.5;
+  var sign = paint.carveDir === 'groove' ? -1 : paint.carveDir === 'emboss' ? 1 : 0; // 0 = level
+  var any = false;
+  ['front', 'back'].forEach(function(t){
+    var fx = fxs[t];
+    if (!fx || !fx.bounds) return;
+    any = true;
+    var rec = fx.rec, f = rec.field, mask = fx.mask, W = rec.w, b = fx.bounds;
+    for (var y = b[1]; y <= b[3]; y++){
+      for (var x = b[0]; x <= b[2]; x++){
+        var i = y * W + x, m = mask[i];
+        if (!m) continue;
+        var cov = m / 255;
+        if (sign === 0){
+          f[i] = f[i] * (1 - cov); // level: graded decay toward 0
+        } else {
+          var v = f[i] + sign * depth * cov;
+          f[i] = v > CARVE_CLAMP ? CARVE_CLAMP : (v < -CARVE_CLAMP ? -CARVE_CLAMP : v);
+        }
+      }
+    }
+    rec.empty = carveScanEmpty(rec);
+    carveShadeDirty(t);
+    paintMarkDerivedDirty(t, b);
+  });
+  if (any) paint.version++;
+  carveTrailFinish(); // v0.7.1: the trajectory fades out now the stroke has landed
+  return any;
+}
+/* pattern-view carve stroke: paintStrokeStamp with the carve
+   commit — the descriptor decides per sample, dabs are
+   interpolated per piece in that piece's coordinates */
+function carveStrokeStamp(st, info, r, e){
+  var dims = paintLayoutDims();
+  if (!info) return;
+  if (!dims.L || !info.desc){
+    carveDab(info.x, info.y, r, e, info.piece, null, 1);
+    st.lastCoords = {}; st.lastCoords[info.piece] = { x: info.x, y: info.y };
+    st.r = r;
+    return;
+  }
+  var recs = descRecord(info.desc, r, false);
+  var newLast = {};
+  recs.forEach(function(rec){
+    var w = rec.piece;
+    var c = descPieceCoords(info.desc, w);
+    var last = st.lastCoords && st.lastCoords[w];
+    if (last){
+      var dx = c.x - last.x, dy = c.y - last.y;
+      var dist = Math.hypot(dx, dy);
+      if (dist > 0){
+        var step = Math.max(1, Math.min(st.r || r, r) * 0.3);
+        var n = Math.min(64, Math.ceil(dist / step));
+        for (var k = 1; k <= n; k++){
+          var t = k / n;
+          carveDab(last.x + dx * t, last.y + dy * t, (st.r || r) + (r - (st.r || r)) * t, e, w, null, rec.alpha);
+        }
+      } else carveDab(c.x, c.y, r, e, w, null, rec.alpha);
+    } else carveDab(c.x, c.y, r, e, w, null, rec.alpha);
+    newLast[w] = c;
+  });
+  st.lastCoords = newLast;
+  st.r = r;
+}
+/* model-view carve stamp: paint3DStamp with the carve commit —
+   the descriptor splits turn dabs across both fields at the
+   same planar address, bridged per piece in texture space */
+function carve3DStamp(e, hit){
+  var s3 = paint.s3;
+  if (!s3) return;
+  if (!hit || !hit.desc){ s3.missed = true; return; }
+  var r = paintRadiusFor(e);
+  var recs = descRecord(hit.desc, r, true);
+  var cur = {};
+  recs.forEach(function(rec){
+    var w = rec.piece;
+    var c = descPieceCoords(hit.desc, w);
+    cur[w] = { x: c.x, y: c.y, ell: paintHitEllipse(hit.jacByPiece[w], r), alpha: rec.alpha };
+  });
+  /* the trajectory's surface points (v0.7.1): this stamp's hit
+     in mesh-local coordinates, and the previous stamp's — an
+     interpolated dab's point is the same interpolation between
+     the two hits, so the line stays on the surface and runs
+     continuously around the turn */
+  var curP = (hit.point && state.body && state.body.mesh) ? state.body.mesh.worldToLocal(hit.point.clone()) : null;
+  var lastP = s3.lastP3 || null;
+  var jumped = false;
+  if (s3.lastScreen && Math.hypot(e.clientX - s3.lastScreen.x, e.clientY - s3.lastScreen.y) > 350) jumped = true;
+  Object.keys(cur).forEach(function(w){
+    var c = cur[w];
+    var last = s3.lastPieces && s3.lastPieces[w];
+    if (!last || jumped){ carveDab(c.x, c.y, r, e, w, c.ell, c.alpha, curP); return; }
+    var dx = c.x - last.x, dy = c.y - last.y;
+    var dist = Math.hypot(dx, dy);
+    if (dist > Math.max(140, r * 6)){ carveDab(c.x, c.y, r, e, w, c.ell, c.alpha, curP); return; }
+    if (dist > 0){
+      var dirR = Math.min(paintEllipseDirRadius(c.ell, dx, dy) || r,
+                          paintEllipseDirRadius(last.ell, dx, dy) || r, r);
+      var step = Math.max(1, 0.3 * Math.min(dirR, r, s3.r || r));
+      var n = Math.min(160, Math.ceil(dist / step));
+      for (var k = 1; k <= n; k++){
+        var t = k / n;
+        carveDab(last.x + dx * t, last.y + dy * t, (s3.r || r) + (r - (s3.r || r)) * t, e, w, c.ell, c.alpha,
+                 (lastP && curP) ? lastP.clone().lerp(curP, t) : curP);
+      }
+    }
+  });
+  if (!s3.begun){
+    s3.begun = true;
+    paint.strokeTarget = hit.layer;
+    applyPaintToBody(); // engage the derived-normal materials so the carving shows at commit
+    syncPaintControls();
+  }
+  s3.lastPieces = cur;
+  s3.lastLayer = hit.layer;
+  s3.lastScreen = { x: e.clientX, y: e.clientY };
+  s3.lastP3 = curP;
+  s3.r = r;
+  s3.missed = false;
+  paintFlushComposite();
+}
+/* the relief-overlay shading for one piece: the carve field
+   alone through the derivation's Sobel, Lambert-shaded by a
+   fixed raking light from the upper-left (elevation ~23 deg)
+   — the lab's overlay: the shading is composited at ~55% over
+   the piece in renderPaintView, so grooves read as shadowed
+   cuts and embossing as lit ridges on any base colour. Cached
+   per field object; carve commits invalidate via
+   carveShadeDirty. */
+function carveShadeCanvas(which){
+  var rec = paint.carve[which];
+  if (!rec || rec.empty) return null;
+  var cache = paint.carveShade[which];
+  if (cache && cache.field === rec.field) return cache.canvas;
+  var w = rec.w, h = rec.h, f = rec.field;
+  var out = document.createElement('canvas'); out.width = w; out.height = h;
+  var octx = out.getContext('2d');
+  var oimg = octx.createImageData(w, h);
+  var od = oimg.data;
+  var K = 2.2;
+  var Lx = -0.651, Ly = -0.651, Lz = 0.391; // upper-left raking light, normalised
+  function H(x, y){
+    x = Math.max(0, Math.min(w - 1, x)); y = Math.max(0, Math.min(h - 1, y));
+    return f[y * w + x];
+  }
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++){
+    var gx = (H(x + 1, y - 1) + 2 * H(x + 1, y) + H(x + 1, y + 1)) - (H(x - 1, y - 1) + 2 * H(x - 1, y) + H(x - 1, y + 1));
+    var gy = (H(x - 1, y + 1) + 2 * H(x, y + 1) + H(x + 1, y + 1)) - (H(x - 1, y - 1) + 2 * H(x, y - 1) + H(x + 1, y - 1));
+    var nx = -gx * K, ny = -gy * K, nz = 1; // screen space (y down): n = (-dz/dx, -dz/dy, 1)
+    var il = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+    var shade = (nx * Lx + ny * Ly + nz * Lz) * il;
+    var g = Math.max(0, Math.min(255, Math.round(Math.max(0, Math.min(1, shade)) * 255)));
+    var o = (y * w + x) * 4;
+    od[o] = g; od[o + 1] = g; od[o + 2] = g; od[o + 3] = 255;
+  }
+  octx.putImageData(oimg, 0, 0);
+  paint.carveShade[which] = { canvas: out, field: rec.field };
+  return out;
+}
+var carveFxScratch = null;
 /* stamp one dab into ONE piece's stroke mask. Which piece a
    surface point feeds is the callers' decision (descriptor
    territory in the pattern view, hit ownership on the
@@ -13087,6 +13813,7 @@ function paintFlushComposite(){
    a stroke crossing a piece boundary stays continuous on both
    sides of it */
 function paintStrokeStamp(st, info, r, e){
+  if (st.carve){ carveStrokeStamp(st, info, r, e); return; }
   var dims = paintLayoutDims();
   if (!info) return;
   if (!dims.L || !info.desc){
@@ -13130,14 +13857,15 @@ function paintStrokeStamp(st, info, r, e){
 }
 function paintStrokeStart(e){
   var pos = paintPointerPos(e);
-  var erase = paint.tool === 'eraser' || e.button === 5 || ((e.buttons || 0) & 32) !== 0;
+  var isCarve = paint.tool === 'carve';
+  var erase = !isCarve && (paint.tool === 'eraser' || e.button === 5 || ((e.buttons || 0) & 32) !== 0);
   var info = sheetPointInfo(pos.x, pos.y);
   if (paint.tool === 'picker' && !erase){ paintPick(info); return false; }
   if (!info) return false;
   if (info.piece === 'back' && !backTargetAvailable()) return false;
   paint.strokeTarget = info.piece;
   if (paint.target !== info.piece) paint.target = info.piece;
-  paint.stroke = { id: e.pointerId, type: e.pointerType, erase: erase, lastCoords: null, r: paintRadiusFor(e) };
+  paint.stroke = { id: e.pointerId, type: e.pointerType, erase: erase, carve: isCarve, lastCoords: null, r: paintRadiusFor(e) };
   if (e.pointerType === 'pen') paint.penDown = true;
   paintStrokeStamp(paint.stroke, info, paint.stroke.r, e);
   paintFlushComposite();
@@ -13164,6 +13892,14 @@ function paintStrokeEnd(e){
   if (e && e.pointerId !== st.id) return;
   paint.stroke = null;
   if (st.type === 'pen') paint.penDown = false;
+  if (st.carve){
+    commitCarveStrokeFX();
+    paint.undoGroupClose();
+    applyPaintToBody();
+    renderPaintView();
+    syncPaintControls();
+    return;
+  }
   commitStrokeFX();
   paint.undoGroupClose();
   applyPaintToBody();
@@ -13229,7 +13965,7 @@ function paintHitTest(e){
   var vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
   var bary = new THREE.Vector3();
   var proj = geo.userData.uvProj || { pw: state.img.pw, s: 2 / (state.img.maxY - state.img.minY + 1) };
-  var wpp = proj.s * proj.pw / Math.max(1, dims.tw); // world units per front-face texture px
+  var wpp = proj.s * proj.pw / Math.max(1, dims.qw); // world units per front-face paint (master) px
   function jacFor(uvs, w, h, wpp){
     // the hit triangle's surface -> texture Jacobian for one
     // piece's UV set: with world edge vectors e1, e2 and texture
@@ -13289,13 +14025,13 @@ function paintHitTest(e){
     var planI = [
       bary.x * planarUV[0][0] + bary.y * planarUV[1][0] + bary.z * planarUV[2][0],
       bary.x * planarUV[0][1] + bary.y * planarUV[1][1] + bary.z * planarUV[2][1] ];
-    var planPx = { x: planI[0] * dims.tw, y: (1 - planI[1]) * dims.th };
+    var planPx = { x: planI[0] * dims.qw, y: (1 - planI[1]) * dims.qh };
     var lp = mesh.worldToLocal(hit.point.clone());
     var frontBranch = lp.z >= 0;
     var owner = frontBranch ? 'front' : 'back';
     var desc = surfDescFromPlanar(planPx.x, planPx.y, frontBranch);
     var coords = { front: planPx, back: { x: planPx.x, y: planPx.y } };
-    var jac = jacFor(planarUV, dims.tw, dims.th, wpp);
+    var jac = jacFor(planarUV, dims.qw, dims.qh, wpp);
     var jacBy = { front: jac, back: jac };
     return { layer: owner, piece: owner, coords: coords, jacByPiece: jacBy, desc: desc,
              u: planI[0], v: planI[1], point: hit.point, dist: hit.distance };
@@ -13348,7 +14084,7 @@ function paintRingRadiusPx(hit, r){
   var dims = paintLayoutDims();
   var s = proj ? proj.s : 2 / (state.img.maxY - state.img.minY + 1);
   var pw = proj ? proj.pw : state.img.pw;
-  var worldR = r * s * pw / Math.max(1, dims.tw);
+  var worldR = r * s * pw / Math.max(1, dims.qw);
   var rect = renderer.domElement.getBoundingClientRect();
   var p1 = hit.point.clone().project(camera);
   var right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -13415,6 +14151,7 @@ function paintEllipseDirRadius(ell, dx, dy){
 function paint3DStamp(e, hit){
   var s3 = paint.s3;
   if (!s3) return;
+  if (s3.carve){ carve3DStamp(e, hit); return; }
   if (!hit || !hit.desc){
     // a miss between hits no longer breaks the stroke: the last
     // good hit is kept, and the next hit bridges from it, so a
@@ -13493,14 +14230,15 @@ function paint3DPick(hit){
 function paint3DStart(e){
   var hit = paintHitTest(e);
   if (!hit) return false; // the stroke started on the background: the camera orbits as usual
-  var erase = paint.tool === 'eraser' || e.button === 5 || ((e.buttons || 0) & 32) !== 0;
+  var isCarve = paint.tool === 'carve';
+  var erase = !isCarve && (paint.tool === 'eraser' || e.button === 5 || ((e.buttons || 0) & 32) !== 0);
   if (paint.tool === 'picker' && !erase){
     if (hit.layer) paint3DPick(hit);
     return true;
   }
   if (controls && 'enabled' in controls) controls.enabled = false;
-  paint.s3 = { id: e.pointerId, type: e.pointerType, erase: erase, begun: false,
-               lastPieces: null, lastLayer: null, lastScreen: null, missed: false, r: paint.size / 2,
+  paint.s3 = { id: e.pointerId, type: e.pointerType, erase: erase, carve: isCarve, begun: false,
+               lastPieces: null, lastLayer: null, lastScreen: null, lastP3: null, missed: false, r: paint.size / 2,
                pendingEv: null };
   if (e.pointerType === 'pen') paint.penDown = true;
   showPaintRing(e, hit, paintRadiusFor(e)); // the ring leads: it is placed before the dab lands
@@ -13555,7 +14293,7 @@ function paint3DEnd(e){
   if (s3.type === 'pen') paint.penDown = false;
   if (controls && 'enabled' in controls) controls.enabled = true;
   if (s3.begun){
-    commitStrokeFX();
+    if (s3.carve) commitCarveStrokeFX(); else commitStrokeFX();
     paint.undoGroupClose();
     applyPaintToBody();
     renderPaintView();
@@ -13577,7 +14315,7 @@ function pushPaintUndo(which){
   var rec = paintLayerRec(which);
   if (!rec) return;
   if (!paint.curUndoGroup){
-    paint.curUndoGroup = { snaps: {} };
+    paint.curUndoGroup = { snaps: {}, carveSnaps: {} };
     paint.undoGroups.push(paint.curUndoGroup);
     while (paint.undoGroups.length > 20) paint.undoGroups.shift();
   }
@@ -13586,6 +14324,25 @@ function pushPaintUndo(which){
   // stored pixels, so Undo returns the pre-stroke layer byte-for-byte (a
   // drawImage round trip can shift semi-transparent edge pixels by ±1).
   paint.curUndoGroup.snaps[which] = rec.ctx.getImageData(0, 0, rec.canvas.width, rec.canvas.height);
+}
+/* the carve twin of pushPaintUndo: the same shared undo group
+   holds a pre-stroke copy of the piece's carve field (a full
+   Float32Array slice — commits are rect-bounded, and the slice
+   makes Undo restore the field byte-exactly), taken lazily when
+   the stroke's first dab lands in that piece. A rim-crossing
+   carve stroke therefore snapshots both pieces into ONE group
+   and undoes as one step. */
+function pushCarveUndo(which){
+  var rec = carveRec(which);
+  if (!rec) return;
+  if (!paint.curUndoGroup){
+    paint.curUndoGroup = { snaps: {}, carveSnaps: {} };
+    paint.undoGroups.push(paint.curUndoGroup);
+    while (paint.undoGroups.length > 20) paint.undoGroups.shift();
+  }
+  if (!paint.curUndoGroup.carveSnaps) paint.curUndoGroup.carveSnaps = {};
+  if (paint.curUndoGroup.carveSnaps[which]) return;
+  paint.curUndoGroup.carveSnaps[which] = rec.field.slice();
 }
 paint.undoGroupClose = function(){ paint.curUndoGroup = null; };
 function paintUndo(){
@@ -13602,6 +14359,17 @@ function paintUndo(){
     rec.empty = rec.alphaCount === 0;
     paintMarkDerivedDirty(w, null);
     updatePaintComposite(w);
+  });
+  ['front', 'back'].forEach(function(w){
+    var snap = group.carveSnaps && group.carveSnaps[w];
+    if (!snap) return;
+    var rec = carveRec(w);
+    if (!rec) return;
+    if (rec.field.length !== snap.length) return; // the field was re-registered at another size; the snapshot no longer addresses it
+    rec.field.set(snap);
+    rec.empty = carveScanEmpty(rec);
+    carveShadeDirty(w);
+    paintMarkDerivedDirty(w, null);
   });
   paint.version++;
   applyPaintToBody();
@@ -13620,6 +14388,25 @@ function paintClearLayer(){
   paint.version++;
   paintMarkDerivedDirty(paint.target, null);
   updatePaintComposite(paint.target);
+  applyPaintToBody();
+  renderPaintView();
+  syncPaintControls();
+}
+/* Clear carve: zero the target piece's carve field at once
+   (Level only decays it gradually). Its own undo group, like
+   Clear layer — and independent of it: the colour paint is
+   untouched, exactly as clearing the paint leaves carving. */
+function paintClearCarve(){
+  var rec = carveRec(paint.target);
+  if (!rec || rec.empty) return;
+  paint.curUndoGroup = null; // the clear is its own undo group
+  pushCarveUndo(paint.target);
+  paint.curUndoGroup = null;
+  rec.field.fill(0);
+  rec.empty = true;
+  carveShadeDirty(paint.target);
+  paint.version++;
+  paintMarkDerivedDirty(paint.target, null);
   applyPaintToBody();
   renderPaintView();
   syncPaintControls();
@@ -13649,8 +14436,22 @@ function setPaintTool(tool){
   $('toolBrush').classList.toggle('on', tool === 'brush');
   $('toolEraser').classList.toggle('on', tool === 'eraser');
   $('toolPicker').classList.toggle('on', tool === 'picker');
+  $('toolCarve').classList.toggle('on', tool === 'carve');
+  // while Carve is active, the colour-swatch slot carries the
+  // direction segments and the Opacity slot carries Depth
+  var isCarve = tool === 'carve';
+  $('paintColorRow').hidden = isCarve;
+  $('carveDirRow').hidden = !isCarve;
+  $('brushOpacityRow').hidden = isCarve;
+  $('carveDepthRow').hidden = !isCarve;
   syncPaintCursors();
   if (paint.on && paint.view === 'pattern') renderPaintView();
+}
+function setCarveDir(dir){
+  paint.carveDir = dir;
+  $('carveGroove').classList.toggle('on', dir === 'groove');
+  $('carveEmboss').classList.toggle('on', dir === 'emboss');
+  $('carveLevel').classList.toggle('on', dir === 'level');
 }
 function setPaintTarget(t){
   if (t === 'back' && !backTargetAvailable()) t = 'front';
@@ -13671,12 +14472,15 @@ function syncPaintControls(){
   var rec = paint[paint.target]; // read-only: sync must not create layers (no image may be loaded yet)
   $('paintUndoBtn').disabled = !paint.undoGroups.length;
   $('paintClearBtn').disabled = !(rec && !rec.empty);
+  var crec = paint.carve[paint.target]; // read-only, same rule
+  $('carveClearBtn').disabled = !(crec && !crec.empty);
 }
 function setPaintView(v){
   if (v !== 'model') endPaint3DStroke();
   paint.view = v;
   $('paintViewPattern').classList.toggle('on', v === 'pattern');
   $('paintViewModel').classList.toggle('on', v === 'model');
+  $('reliefRow').hidden = v !== 'pattern'; // the relief overlay lives in the 2D pattern view
   $('paintStage').hidden = !(paint.on && v === 'pattern');
   if (v !== 'model') hidePaintRing();
   if (paint.on && v === 'pattern') renderPaintView();
@@ -13708,6 +14512,21 @@ $('paintViewModel').addEventListener('click', function(){ setPaintView('model');
 $('toolBrush').addEventListener('click', function(){ setPaintTool('brush'); });
 $('toolEraser').addEventListener('click', function(){ setPaintTool('eraser'); });
 $('toolPicker').addEventListener('click', function(){ setPaintTool('picker'); });
+$('toolCarve').addEventListener('click', function(){ setPaintTool('carve'); });
+$('carveGroove').addEventListener('click', function(){ setCarveDir('groove'); });
+$('carveEmboss').addEventListener('click', function(){ setCarveDir('emboss'); });
+$('carveLevel').addEventListener('click', function(){ setCarveDir('level'); });
+$('carveDepth').addEventListener('input', function(){
+  paint.carveDepthPct = parseFloat($('carveDepth').value);
+  $('carveDepthVal').textContent = $('carveDepth').value + '%';
+});
+$('carveClearBtn').addEventListener('click', paintClearCarve);
+$('reliefOverlayBtn').addEventListener('click', function(){
+  paint.reliefOverlay = !paint.reliefOverlay;
+  $('reliefOverlayBtn').classList.toggle('on', paint.reliefOverlay);
+  $('reliefOverlayBtn').setAttribute('aria-pressed', paint.reliefOverlay ? 'true' : 'false');
+  renderPaintView();
+});
 $('paintTargetFront').addEventListener('click', function(){ setPaintTarget('front'); });
 $('paintTargetBack').addEventListener('click', function(){ setPaintTarget('back'); });
 $('paintColor').addEventListener('input', function(e){ paintSetColor(e.target.value, true); });
@@ -13848,6 +14667,7 @@ window.__paintTest = {
   hitTest: paintHitTest,
   undo: paintUndo,
   clear: paintClearLayer,
+  clearCarve: paintClearCarve,
   applyToBody: applyPaintToBody
 };
 syncPaintControls();
@@ -13870,6 +14690,16 @@ window.__paint = {
     var pr = pieceRec(w);
     return pr ? pr.comp : null;
   },
+  /* v0.8.0 (VC): the 1x render views the model and the GLB
+     actually use — composite() above stays the 2x master */
+  renderComposite: function(w){
+    var pr = pieceRec(w);
+    return pr ? pieceRenderCanvas(pr) : null;
+  },
+  renderNormal: function(w){
+    var pr = pieceRec(w);
+    return pr ? pieceRenderNormal(pr) : null;
+  },
   pieces: function(){ return paint.pieces; },
   bandLayout: function(){ return state.img ? computeBandLayout(state.img) : null; },
   descFromPlanar: surfDescFromPlanar,
@@ -13882,7 +14712,43 @@ window.__paint = {
   deriveRegion: deriveCompositeNormalRegion,
   refreshDerived: refreshDerivedNormals,
   setMode: setPaintMode, setTool: setPaintTool, setTarget: setPaintTarget,
-  undo: paintUndo, clear: paintClearLayer
+  undo: paintUndo, clear: paintClearLayer,
+  /* carve (v0.7.0) verification surface: read the fields, drive
+     a whole stroke (dabs committed as ONE undo group, then the
+     derived normals refreshed through the shipped path) */
+  carve: {
+    rec: function(w){ return paint.carve[w] || null; },
+    field: function(w){ var r = paint.carve[w]; return r ? r.field : null; },
+    fieldFor: carveFieldFor,
+    any: carveAnyCarved,
+    clear: paintClearCarve,
+    setDir: setCarveDir,
+    setDepth: function(p){ paint.carveDepthPct = p; },
+    setTool: function(){ setPaintTool('carve'); },
+    stroke: function(dabs){
+      dabs.forEach(function(d){ carveDab(d.x, d.y, d.r, null, d.piece, d.ell || null, d.alpha == null ? 1 : d.alpha); });
+      var any = commitCarveStrokeFX();
+      paint.undoGroupClose();
+      applyPaintToBody();
+      renderPaintView();
+      syncPaintControls();
+      return any;
+    },
+    shade: carveShadeCanvas,
+    setRelief: function(on){ paint.reliefOverlay = !!on; renderPaintView(); },
+    /* the stroke trajectory (v0.7.1): the recorded dab-centre
+       segments per piece, the 3D path points (mesh-local), and
+       the fade state — display data only */
+    trail: function(){
+      return { active: carveTrail.active, fading: carveTrail.fading, alpha: carveTrail.alpha,
+               segFront: carveTrail.seg.front.map(function(p){ return [p.x, p.y]; }),
+               segBack: carveTrail.seg.back.map(function(p){ return [p.x, p.y]; }),
+               pts3: carveTrail.pts.map(function(p){ return [p.x, p.y, p.z]; }),
+               lineVisible: !!(carveTrail.line && carveTrail.line.visible),
+               drawCount: carveTrail.line ? carveTrail.line.geometry.drawRange.count : 0,
+               lineOpacity: carveTrail.mat ? carveTrail.mat.opacity : null };
+    }
+  }
 };
 
 /* ================= sculpt (v0.5.0) =================
@@ -13913,6 +14779,19 @@ window.__paint = {
    away. Raise is unclamped. Offsets are faded by
    clip(depth / 3) when sampled at the vertices, so the
    shared rim seam stays closed under any offset field.
+
+   DICE (v0.8.1, dicesculpt lab): Dice sculpts under its own
+   floor instead — the core rule above is Plush/Sphere only,
+   untouched. A die's two faces share one dent budget of Rc
+   (the clamped corner radius): total_floor = 2*hz0 - Rc*u,
+   u running 0 at the rim to 1 on the flat face, and each
+   side is clamped dynamically against the other side's
+   current height at the same two sites (the stamp's write
+   and the re-lift's restatement; see sculptSideFloorAt).
+   The wall needs no rule of its own: its corners ARE the
+   sheets' rim vertices (recorded with hz = W, depth 0), so
+   the fade pins their z to the wall plane while Pinch moves
+   both copies together — gap 0 by construction.
 
    Pinch carries the lab's two conditions: each record's drag
    is clamped to 0.6 * brush radius, and the ACCUMULATED
@@ -13981,7 +14860,7 @@ function resetSculptOnImageChange(){
   syncSculptUI();
 }
 function sculptAvailable(){
-  return !!state.img && state.mode !== 'dice' && !!state.body && !!state.body.sculptBase;
+  return !!state.img && !!state.body && !!state.body.sculptBase;
 }
 function sculptModeActive(){
   return sculpt.on && sculptAvailable();
@@ -14007,11 +14886,58 @@ function sculptProfAt(base, d){
   return base.profLUT[i0] + (base.profLUT[i0 + 1] - base.profLUT[i0]) * (p - i0);
 }
 function sculptHz0At(base, x, y){
-  return sculptProfAt(base, sculptSample(base.depthArr, base.pw, base.ph, x, y));
+  var d = sculptSample(base.depthArr, base.pw, base.ph, x, y);
+  if (base.dice){
+    /* the Dice profile in field px, evaluated directly: the
+       LUT (and its zero at depth 0) carries the Plush
+       profile's value there, but a die's sheet stands at the
+       wall plane W at depth 0 — and the shared-budget floor
+       is built from this hz0, so it must be the true profile
+       at the rim and across the bevel alike */
+    if (!(d > 0)) return base.diceWf;
+    var Rc = base.diceRcF, T = base.diceTf;
+    if (d >= Rc) return T;
+    var q = d - Rc;
+    return (T - Rc) + Math.sqrt(Math.max(0, Rc * Rc - q * q));
+  }
+  return sculptProfAt(base, d);
 }
 function sculptFloorAt(base, x, y){
   var d = sculptSample(base.depthArr, base.pw, base.ph, x, y);
   return sculptProfAt(base, Math.min(d, base.coreT));
+}
+/* The Dice dent floor (v0.8.1, dicesculpt lab — the ONE rule
+   that differs from Plush/Sphere): with W = T - Rc the wall
+   plane, u(p) runs 0 at the rim to 1 on the flat face, and
+   the two faces SHARE one dent budget of Rc of total
+   thickness: total_floor(p) = 2*hz0(p) - Rc*u(p). Each side
+   is clamped dynamically against the other side's current
+   height, hz_side >= max(W, total_floor - hz_other), so a
+   thin die still allows a full Rc dent from one side while
+   both sides together stop exactly at the shared floor and
+   never punch through. All quantities are field px, from
+   the build's own (T, Rc, W) stored on the sculpt base. */
+function sculptDiceU(base, hz0){
+  var den = base.diceTf - base.diceWf; // = Rc, field px
+  var u = den > 1e-9 ? (hz0 - base.diceWf) / den
+        : (base.diceTf > 0 ? hz0 / base.diceTf : 0);
+  return u < 0 ? 0 : (u > 1 ? 1 : u);
+}
+function sculptDiceTotalFloor(base, hz0){
+  return 2 * hz0 - base.diceRcF * sculptDiceU(base, hz0);
+}
+/* the minimum total half-thickness one side may reach at a
+   field point: Plush/Sphere — the core floor above; Dice —
+   the shared-budget floor against the other side's CURRENT
+   field height (the other field is read live, so the clamp
+   follows whatever the other side holds right now) */
+function sculptSideFloorAt(base, x, y, front){
+  if (!base.dice) return sculptFloorAt(base, x, y);
+  var hz0 = sculptHz0At(base, x, y);
+  var F = sculpt.fields;
+  var hzOther = hz0 + sculptSample(front ? F.offB : F.offF, F.pw, F.ph, x, y);
+  var fl = sculptDiceTotalFloor(base, hz0) - hzOther;
+  return fl > base.diceWf ? fl : base.diceWf;
 }
 function sculptScanContent(){
   var F = sculpt.fields;
@@ -14118,9 +15044,18 @@ function sculptRelift(){
     var hz = base.hz[i];
     if (sd !== 0){
       var off = sculptSample(sd > 0 ? F.offF : F.offB, pw, ph, mx, my);
-      var fade = base.depth[i] >= 3 ? 1 : base.depth[i] / 3; // clip(depth / 3): the rim seam stays closed
+      var fade = base.depth[i] >= 3 ? 1 : base.depth[i] / 3; // clip(depth / 3): the rim seam stays closed (and the Dice wall's z stays pinned)
       hz += off * fade;
-      if (hz < base.floorHz[i]) hz = base.floorHz[i]; // the core floor, restated at the vertex
+      if (base.dice){
+        // the Dice floor, restated at the vertex: this side
+        // may not fall below the wall plane W, nor below what
+        // the shared Rc budget leaves after the other side's
+        // current (identically faded) height
+        var hzOther = base.hz[i] + sculptSample(sd > 0 ? F.offB : F.offF, pw, ph, mx, my) * fade;
+        var flDice = sculptDiceTotalFloor(base, base.hz[i]) - hzOther;
+        if (flDice < base.diceWf) flDice = base.diceWf;
+        if (hz < flDice) hz = flDice;
+      } else if (hz < base.floorHz[i]) hz = base.floorHz[i]; // the core floor, restated at the vertex
     }
     out[i * 3] = (mx + dx - base.cx) * base.s;
     out[i * 3 + 1] = (base.cy - (my + dy)) * base.s;
@@ -14236,7 +15171,7 @@ function sculptDabShares(fx, fy, front){
   if (!im) return one;
   var dims = paintLayoutDims();
   if (!dims.L) return one;
-  var px = (fx + 0.5) * (dims.tw / im.pw), py = (fy + 0.5) * (dims.th / im.ph);
+  var px = (fx + 0.5) * (dims.qw / im.pw), py = (fy + 0.5) * (dims.qh / im.ph);
   var desc = surfDescFromPlanar(px, py, front);
   if (!desc || desc.delta > 0) return one;
   var w = descTurnW(desc);
@@ -14286,9 +15221,11 @@ function sculptStampHeight(arr, key, fx, fy, R, amp){
       } else {
         nv = arr[i] + amp * wgt;
       }
-      // the core clamp, at write time: total half-thickness
-      // (generated + offset) never below the core floor
-      var minOff = sculptFloorAt(base, px + 0.5, py + 0.5) - sculptHz0At(base, px + 0.5, py + 0.5);
+      // the floor clamp, at write time: total half-thickness
+      // (generated + offset) never below the floor — the core
+      // floor on Plush/Sphere, the shared-budget Dice floor
+      // against the other side's current height on Dice
+      var minOff = sculptSideFloorAt(base, px + 0.5, py + 0.5, key === 'offF') - sculptHz0At(base, px + 0.5, py + 0.5);
       if (nv < minOff) nv = minOff;
       if (nv !== arr[i]){ arr[i] = nv; any = true; }
     }
@@ -14371,7 +15308,7 @@ function sculptStampRelax(arr, fx, fy, R, lam, flatten){
       }
       var i = py * pw + px;
       var nv = arr[i] + lam * sculptFalloff(tt) * (mean - total[li]);
-      var minOff = sculptFloorAt(base, px + 0.5, py + 0.5) - hz0s[li];
+      var minOff = sculptSideFloorAt(base, px + 0.5, py + 0.5, arr === F.offF) - hz0s[li];
       if (nv < minOff) nv = minOff;
       if (nv !== arr[i]){ arr[i] = nv; any = true; }
     }
@@ -14953,9 +15890,6 @@ function setSculptMode(on){
   poke();
 }
 function syncSculptUI(){
-  var dice = state.mode === 'dice';
-  var note = $('sculptDiceNote');
-  if (note) note.hidden = !dice;
   var btn = $('sculptModeBtn');
   if (btn) btn.disabled = !sculptAvailable();
   if (!sculptAvailable() && sculpt.on) setSculptMode(false);
@@ -15102,8 +16036,11 @@ window.__sculpt = {
   },
   /* the minimum total thickness over the mesh's interior
      points, computed from the fields exactly as the re-lift
-     computes the vertex heights — plus the core floor it may
-     never cross (2 x the per-point floor at that point) */
+     computes the vertex heights — plus the floor it may
+     never cross at that point (2 x the per-point core floor
+     on Plush/Sphere; the shared-budget total floor on Dice,
+     with each side clamped against the other side's raw
+     height exactly as sculptRelift restates it) */
   thickness: function(){
     var b = state.body;
     if (!b || !b.sculptBase || !sculpt.fields) return null;
@@ -15116,15 +16053,30 @@ window.__sculpt = {
       var off = sculptSample(sd > 0 ? F.offF : F.offB, F.pw, F.ph, base.matX[i], base.matY[i]);
       var fade = base.depth[i] >= 3 ? 1 : base.depth[i] / 3;
       hz += off * fade;
-      if (hz < base.floorHz[i]) hz = base.floorHz[i];
       var pt = base.point[i];
       var rec = per.get(pt);
-      if (!rec) { rec = { sum: 0, floor: 2 * base.floorHz[i] }; per.set(pt, rec); }
-      rec.sum += hz;
+      if (!rec) { rec = { f: null, b: null, hz0: base.hz[i], floorHz: base.floorHz[i] }; per.set(pt, rec); }
+      if (sd > 0) rec.f = hz; else rec.b = hz;
     }
     var min = Infinity, minFloor = 0;
     per.forEach(function(rec){
-      if (rec.sum < min){ min = rec.sum; minFloor = rec.floor; }
+      var sum, fl;
+      if (base.dice){
+        fl = sculptDiceTotalFloor(base, rec.hz0);
+        var cF = rec.f, cB = rec.b;
+        if (cF !== null && cB !== null){
+          var gF = fl - cB; if (gF < base.diceWf) gF = base.diceWf;
+          var gB = fl - cF; if (gB < base.diceWf) gB = base.diceWf;
+          if (cF < gF) cF = gF;
+          if (cB < gB) cB = gB;
+        }
+        sum = (cF || 0) + (cB || 0);
+      } else {
+        var hF = rec.f === null ? 0 : Math.max(rec.f, rec.floorHz);
+        var hB = rec.b === null ? 0 : Math.max(rec.b, rec.floorHz);
+        sum = hF + hB; fl = 2 * rec.floorHz;
+      }
+      if (sum < min){ min = sum; minFloor = fl; }
     });
     if (!isFinite(min)) return null;
     return { minTotalFieldPx: Math.round(min * 10000) / 10000,
@@ -18311,16 +19263,24 @@ function ttFlushDisplayRegion(which, rect){
   if (!pr || !pr.tex) return;
   var bled = pr.tex.userData.ttBledTex;
   if (!bled) return;
-  var hit = ttBleedCache.get(pr.comp);
+  // VC: the bled display texture is built from the piece's 1x
+  // RENDER canvas (the downsampled view), never from the 2x
+  // master — the bleed's 14 passes work on the final 1x array,
+  // so the incoming master rect is mapped to its 1x region
+  // (the same region syncPieceRender just downsampled)
+  var srcC = pieceRenderCanvas(pr);
+  var hit = ttBleedCache.get(srcC);
   if (!hit || hit.px !== pr.tex.userData.ttBledSrc) return;
   var px = hit.px, w = px.w, h = px.h;
+  rect = [Math.floor(rect[0] / PAINT_Q), Math.floor(rect[1] / PAINT_Q),
+          Math.floor(rect[2] / PAINT_Q), Math.floor(rect[3] / PAINT_Q)];
   var t0 = performance.now();
   var rx0 = Math.max(0, rect[0] - TT_BLEED_PX), ry0 = Math.max(0, rect[1] - TT_BLEED_PX);
   var rx1 = Math.min(w - 1, rect[2] + TT_BLEED_PX), ry1 = Math.min(h - 1, rect[3] + TT_BLEED_PX);
   if (rx1 < rx0 || ry1 < ry0) return;
   var wx0 = Math.max(0, rx0 - TT_BLEED_PX), wy0 = Math.max(0, ry0 - TT_BLEED_PX);
   var wx1 = Math.min(w - 1, rx1 + TT_BLEED_PX), wy1 = Math.min(h - 1, ry1 + TT_BLEED_PX);
-  var win = ttBleedWindowData(pr.comp, wx0, wy0, wx1, wy1);
+  var win = ttBleedWindowData(srcC, wx0, wy0, wx1, wy1);
   if (!win) return;
   var rw = rx1 - rx0 + 1;
   for (var y = ry0; y <= ry1; y++){
@@ -18491,7 +19451,7 @@ function ttMakeMaterial(){
   };
   var mat = new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.95, metalness: 0.0,
-    side: THREE.DoubleSide, envMapIntensity: 0.55
+    side: THREE.DoubleSide, envMapIntensity: 0.23
   });
   mat.onBeforeCompile = function(shader){
     for (var k in TT.uniforms) shader.uniforms[k] = TT.uniforms[k];
@@ -18628,7 +19588,7 @@ function ttSync(){
   TT.uniforms.uTtNrmF.value = front.normalMap || TT.flatNrm;
   TT.uniforms.uTtMapK.value = back.map ? (backIsTile ? back.map : ttColorTexture(back.map)) : null;
   TT.uniforms.uTtNrmK.value = back.normalMap || TT.flatNrm;
-  var backPainted = !!(paint.back && !paint.back.empty);
+  var backPainted = paintBackEngaged();
   TT.uniforms.uTtBack.value.set(
     back.map ? 1 : 0,
     back.normalMap ? 1 : 0,
@@ -18701,7 +19661,7 @@ function ttBakeGeometry(geo){
   var nv = pos.count;
   var bw = im.maxX - im.minX + 1, bh = im.maxY - im.minY + 1;
   var rep = parseFloat($('backRepeat').value) || 1;
-  var backPainted = !!(paint.back && !paint.back.empty);
+  var backPainted = paintBackEngaged();
   var tileBack = state.backMode === 'tile' && !backPainted && !!state.backTile;
   /* material coordinates (v0.5.0): on a sculpted body the
      baked UVs are the vertices' MATERIAL planar addresses
@@ -18788,18 +19748,22 @@ function ttAssembleGLB(baked){
   var smE = smoothNormalFor(state.img); if (smE) fNrmCanvas = smE.canvas;
   var bNrmCanvas = backRec ? backRec.normalCanvas : null;
   if (backRec){ var smEB = smoothNormalFor(backRec); if (smEB) bNrmCanvas = smEB.canvas; }
-  var backPainted = !!(paint.back && !paint.back.empty);
+  var backPainted = paintBackEngaged();
   if (paintAnyPainted()){
     var pP = ensurePieces();
     if (pP){
       refreshDerivedNormals(true);
-      fColCanvas = pP.front.comp;
-      fNrmCanvas = pP.front.derNrm || pP.front.nrm;
+      // VC: the GLB embeds the 1x RENDER views of the masters
+      // (downsampled composite + downsampled derived normal) —
+      // texture dimensions and payload stay in the pre-VC class;
+      // the bleed below runs on these final 1x arrays
+      fColCanvas = pieceRenderCanvas(pP.front);
+      fNrmCanvas = pieceRenderNormal(pP.front);
       if (backPainted && pP.back){
-        backTexC = pP.back.comp; bNrmCanvas = pP.back.derNrm || pP.back.nrm;
+        backTexC = pieceRenderCanvas(pP.back); bNrmCanvas = pieceRenderNormal(pP.back);
         backRepeatWrap = false;
       } else if (backRec && backRec === state.backArt && pP.back){
-        backTexC = pP.back.comp; bNrmCanvas = pP.back.derNrm || pP.back.nrm;
+        backTexC = pieceRenderCanvas(pP.back); bNrmCanvas = pieceRenderNormal(pP.back);
       }
     }
   }
@@ -19132,7 +20096,7 @@ function ttShowGLB(url){
       var m = new THREE.MeshStandardMaterial({
         roughness: pbr.roughnessFactor != null ? pbr.roughnessFactor : 1,
         metalness: pbr.metallicFactor != null ? pbr.metallicFactor : 0,
-        side: THREE.DoubleSide, envMapIntensity: 0.55
+        side: THREE.DoubleSide, envMapIntensity: 0.23
       });
       if (pbr.baseColorTexture){
         var bt = texObjs[pbr.baseColorTexture.index];
@@ -19194,12 +20158,12 @@ if (!SOFTWARE_GL) setTimeout(initEnv, 1500);
 (function(){
 'use strict';
 var JA = {
- title:"MOKOMOKO 3D Generator", badgeVer:"v0.6.0 ベータ版", subtitle:"2Dイラストを膨らんだ立体にして、GLBで書き出せるツールです。計算はすべてブラウザの中で完結し、アップロードもビルドも不要。3D生成AIは使わず、形はプログラムの計算だけで作ります。",
+ title:"MOKOMOKO 3D Generator", badgeVer:"v0.8.1 ベータ版", subtitle:"2Dイラストを膨らんだ立体にして、GLBで書き出せるツールです。計算はすべてブラウザの中で完結し、アップロードもビルドも不要。3D生成AIは使わず、形はプログラムの計算だけで作ります。",
  noteToggle:"説明",
  step1:"画像", step2:"かたち", step3:"仕上げ", step4:"材質", step5:"書き出し",
  secImage:"画像", pick:"画像を選ぶ", sample:"サンプルで試す",
  imageNote:"透明背景PNGがおすすめです。ページのどこへでもドラッグ＆ドロップで読み込めます。背景が不透明な絵は、背景との明るさの差で輪郭を取ります。",
- sizeNote:"推奨サイズ：長辺1,024〜2,048px（1,500px前後が目安）。被写体は余白5%くらいで画面いっぱいに描くと、解像度を無駄なく使えます。",
+ sizeNote:"推奨サイズ：長辺1,024〜2,048px（1,500px前後が目安）。被写体は余白5%くらいで画面いっぱいに描いてください。余分な解像度は輪郭とボーンに効きます。なお、描画されるテクスチャ自体は長辺768pxが上限で、ペイントと彫りは内部で2倍解像度に保持（スーパーサンプリング）してから、そのサイズに落として描画します。",
  secShape:"かたち", modePlush:"ぬいぐるみ型", modeDice:"サイコロ型", modeSphere:"球体型",
  puff:"膨らみ", roundness:"まるみ", thick:"厚み", round:"角丸", granularity:"輪郭ポリゴン",
  smoothNote:"輪郭そのものがメッシュの基盤です：シルエットのループごとに、元の絵の原寸解像度で多角形に簡略化されます。アンカー点を直線でつないだものが多角形です。アンカーはDouglas–Peuckerによる簡略化に、角には必ず置くアンカー、そしてしっぽの先端やお腹の頂点のような「広い弧の極点」を角と同じように守る規則で置かれます。なめらかさの専用スライダーはありません：ポリゴン数スライダーの粒度Gひとつが、多角形の簡略化の許容量もτ = G/4として決めるので、輪郭とメッシュは常に1つの粒度を共有します。",
@@ -19218,18 +20182,18 @@ var JA = {
  secPaint:"テクスチャ編集", paintMode:"ペイントモード",
  paintViewPattern:"型紙に描く", paintViewModel:"モデルに描く",
  paintFront:"表面", paintBack:"裏面",
- toolBrush:"ブラシ", toolEraser:"消しゴム", toolPicker:"スポイト",
+ toolBrush:"ブラシ", toolEraser:"消しゴム", toolPicker:"スポイト", toolCarve:"彫刻刀",
+ carveGroove:"彫る", carveEmboss:"浮き出す", carveLevel:"均す", carveDepth:"深さ", carveClear:"彫りをクリア", reliefOverlay:"彫りを陰影で表示",
  paintColor:"色", brushSize:"ブラシサイズ", brushSoft:"ぼかし", brushOpacity:"不透明度",
  brushMinSize:"最小サイズ",
  penPressure:"筆圧を使う",
  paintUndo:"元に戻す", paintClear:"レイヤーをクリア",
  paintHint:"輪郭をまたいで描くと、もう一方のピースへ同じ位置でつながります",
- paintNote:"元絵は変更されず、塗りはその上の透明レイヤーに入ります。「型紙に描く」はテクスチャを型紙のように2ピースで並べます：表面と裏面です。両ピースは同じ平面座標を共有するので、表面の輪郭をまたいだ線は裏面ピースへ同じ輪郭位置でつながります。側面（表と裏の間の曲面）専用のピースはありません：曲面に乗った塗りは深さに応じて表面と裏面の両レイヤーへ分かれて記録されます（混ざり合っても設定どおりの濃さになるよう重み付けされるため、シート上でも曲面でも、ちょうど真ん中でも全強度で表示されます）。どのレイヤーに入るかは3Dの縁ではなく平面の絵（輪郭からの符号付き距離）で決まるため、あとから形のスライダーで縁が動いても、塗りは同じ場所に残ります。裏面レイヤーは裏面の種類（単色・表面と同じ・裏用の絵・質感タイル）によらず常にあり、表面／裏面の切り替えは常に表示されます。「モデルに描く」は同じレイヤーへ、3Dモデルを直接ドラッグして描けます（何もない背景からドラッグすると、いつも通りモデルが回ります）。表・曲面・裏を1ストロークでまたいで描けます。Altを押している間はスポイト、Eを押している間は消しゴムに一時的に切り替わります。不透明度はストローク単位で効き、1ストロークの中で重なったダブはそれ以上濃くなりません。消しゴムもその強さで消えます。「筆圧を使う」がオンのとき、テーパーはペンそのものが行います：半径は筆圧に応じて「最小サイズ」から「ブラシサイズ」まで変化するので、線は自然に細く始まり、押し込むと太り、ペンを離すと細ります。マウスには筆圧信号がないため、常にブラシサイズで描きます。元に戻すは1ストローク単位です（Ctrl+Z）。",
+ paintNote:"元絵は変更されず、塗りはその上の透明レイヤーに入ります。「型紙に描く」はテクスチャを型紙のように2ピースで並べます：表面と裏面です。両ピースは同じ平面座標を共有するので、表面の輪郭をまたいだ線は裏面ピースへ同じ輪郭位置でつながります。側面（表と裏の間の曲面）専用のピースはありません：曲面に乗った塗りは深さに応じて表面と裏面の両レイヤーへ分かれて記録されます（混ざり合っても設定どおりの濃さになるよう重み付けされるため、シート上でも曲面でも、ちょうど真ん中でも全強度で表示されます）。どのレイヤーに入るかは3Dの縁ではなく平面の絵（輪郭からの符号付き距離）で決まるため、あとから形のスライダーで縁が動いても、塗りは同じ場所に残ります。裏面レイヤーは裏面の種類（単色・表面と同じ・裏用の絵・質感タイル）によらず常にあり、表面／裏面の切り替えは常に表示されます。「モデルに描く」は同じレイヤーへ、3Dモデルを直接ドラッグして描けます（何もない背景からドラッグすると、いつも通りモデルが回ります）。表・曲面・裏を1ストロークでまたいで描けます。Altを押している間はスポイト、Eを押している間は消しゴムに一時的に切り替わります。不透明度はストローク単位で効き、1ストロークの中で重なったダブはそれ以上濃くなりません。消しゴムもその強さで消えます。「筆圧を使う」がオンのとき、テーパーはペンそのものが行います：半径は筆圧に応じて「最小サイズ」から「ブラシサイズ」まで変化するので、線は自然に細く始まり、押し込むと太り、ペンを離すと細ります。マウスには筆圧信号がないため、常にブラシサイズで描きます。元に戻すは1ストローク単位です（Ctrl+Z）。彫刻刀は塗りの中ではなく横で働きます：ピースごとに符号付きの高さ場を記録し、凹凸の導出で色が作る高さへ加算されるため、絵には触れず、光へだけ溝や浮き出しや縫い目を彫れます。塗りを消しても彫りは残り、「彫りをクリア」しても塗りは残ります。深さは0〜0.50で、描いた線の暗さと同じ高さの単位です。「均す」は場を平らへ少しずつ戻し、型紙ビューの「彫りを陰影で表示」は彫りだけを斜めの光で陰影表示します。彫っている間は、モデルと型紙の上に水色の線が彫刻刀の軌跡を表示するので、どこまで彫ったか分かります。ストロークが終わると線は消えていき、モデルには残りません。",
  secSculpt:"スカルプト", sculptMode:"スカルプトモード",
- sculptDiceNote:"スカルプトはぬいぐるみ型と球体型のための機能です。サイコロ型は平らな面を保つため、ここでは使えません。",
  sculptRaise:"盛る", sculptDent:"へこます", sculptPinch:"つまむ", sculptSmooth:"なでる", sculptFlatten:"平らにする", sculptRestore:"戻す",
  sculptStrength:"強さ", sculptClear:"彫りを全消し",
- sculptNote:"スカルプトは、描画と同じ2Dの場への記録として残ります——表面と裏面それぞれの高さオフセットと、つまむための引っ張り場です。メッシュそのものへの編集ではありません。ポリゴン数を変えると、彫りは新しいメッシュへ同じ場所・同じ性格のまま標本化し直されるだけです。新しい画像を読み込むと、塗りと同じ規則で消えます。盛るとへこますは、1ストロークの中ではその筆の強さで決まる高さまでしか届かず、同じ場所を行き来してもそれ以上にはなりません。筆を改めればさらに積み重なります（盛る自体に上限はありません）。へこますは形の芯で止まります：厚みの合計が芯の床の2倍を下回ることは決してないため、表と裏が貫通することも、パーツを彫り消すこともできません。なでると平らにするは厚みの合計に対して働き、結果はオフセットとして記録されるので、再メッシュしても残ります。戻すは記録されたオフセットを生成時の形へ少しずつ戻すもので、一気には戻りません（段階的なブラシです）。「彫りを全消し」は一度にすべてリセットします。つまむは描画平面の中だけで素材を引っ張ります。ボーンも塗りも、その下にある素材の座標で標本化し続けるため、引っ張った耳は耳のままです。1ストロークが元に戻すの1ステップです（Ctrl+Z）。プレビューが「通常」「重ねる」「ワイヤーのみ」のどの表示でも、素体モードでも、ブラシの届く範囲の三角形が水色に変わるので、ダブがどこに効くか当てる前に分かります。",
+ sculptNote:"スカルプトは、描画と同じ2Dの場への記録として残ります——表面と裏面それぞれの高さオフセットと、つまむための引っ張り場です。メッシュそのものへの編集ではありません。ポリゴン数を変えると、彫りは新しいメッシュへ同じ場所・同じ性格のまま標本化し直されるだけです。新しい画像を読み込むと、塗りと同じ規則で消えます。盛るとへこますは、1ストロークの中ではその筆の強さで決まる高さまでしか届かず、同じ場所を行き来してもそれ以上にはなりません。筆を改めればさらに積み重なります（盛る自体に上限はありません）。へこますは表と裏がぶつかる前に止まります：ぬいぐるみ型と球体型では形の芯で止まり（厚みの合計が芯の床の2倍を下回ることは決してありません）、サイコロ型では表と裏でへこみの予算を共有するので、薄いサイコロでも片面からはしっかり彫れて、それでも表と裏が貫通することも、パーツを彫り消すこともできません。なでると平らにするは厚みの合計に対して働き、結果はオフセットとして記録されるので、再メッシュしても残ります。戻すは記録されたオフセットを生成時の形へ少しずつ戻すもので、一気には戻りません（段階的なブラシです）。「彫りを全消し」は一度にすべてリセットします。つまむは描画平面の中だけで素材を引っ張ります。ボーンも塗りも、その下にある素材の座標で標本化し続けるため、引っ張った耳は耳のままです。1ストロークが元に戻すの1ステップです（Ctrl+Z）。プレビューが「通常」「重ねる」「ワイヤーのみ」のどの表示でも、素体モードでも、ブラシの届く範囲の三角形が水色に変わるので、ダブがどこに効くか当てる前に分かります。",
  secBack:"裏面", backColor:"単色", backMirror:"表面と同じ", backArt:"裏用の絵", backTile:"質感タイル", backRepeat:"繰り返し",
  backNote:"「裏用の絵」は表と同じ輪郭に合わせた別のイラストを同じ方式で貼ります。表と同じ縦横比で用意してください。反転せずに貼るため裏から見ると鏡像になります（文字はあらかじめ左右反転を）。「質感タイル」は布目・水玉・木目などの四角い画像を裏面全体に敷き詰め、輪郭で抜きます。どちらも法線マップが作られ、GLBに含まれます。",
  secBones:"ボーン", bonesGenerate:"ボーン生成", bonesExport:"ボーン付きで書き出す",
@@ -19244,7 +20208,7 @@ var JA = {
  aboutSample:"同梱サンプルは、円・三角・角丸四角などの単純な図形だけで描いたこのプロジェクトのオリジナルイラストです。コードと一緒に再配布できます。",
  aboutLicense:"公開前に任意のLICENSEファイルを置いてください。Three.js（MIT）のクレジットも忘れずに。",
  readme:"README.md をダウンロード",
- viewHint:"ドラッグで回転（縦はそのまま一周できます） · ホイール／ピンチで拡大縮小 · ダブルクリックで視点リセット",
+ viewHint:"ドラッグで回転（縦はそのまま一周できます） · ホイール／ピンチで拡大縮小 · ダブルクリックで視点リセット · まっすぐ引くかShift+ドラッグで回転軸を固定",
  dropHint:"ここに画像をドロップ"
 };
 var EN = {};
@@ -19266,8 +20230,8 @@ if (jaB) jaB.addEventListener('click', function(){ setLang('ja'); });
 var rb = document.getElementById('readmeBtn');
 if (rb) rb.addEventListener('click', function(){
   var md = [
-   '# MOKOMOKO 3D Generator','','A simple 3D model maker, built by a 2D graphic artist who couldn\'t make sense of Blender.','','Turn a 2D illustration into a puffy 3D model and export it as GLB — entirely in the browser.','','**Version: v0.6.0 (Beta)** — beta software, still in active development: features and behavior may change.','',
-   '## Features','- Plush / Dice / Sphere inflation modes','- Contour polygon as the mesh foundation: each silhouette loop is simplified at native resolution into a polygon (Douglas–Peucker + mandatory corner anchors + protected broad-arc tips, joined by straight segments); the interior is seeded with a regular triangular lattice (spacing ≈ 0.8·G, held at least 0.3 of a spacing away from the outline) and filled by a constrained Delaunay triangulation of that polygon, with the ~28° minimum-angle refinement kept as a patch only — it no longer sets the density — and the front/back sheets share its rim — the silhouette is the polygon at every setting','- One granularity slider: the Polygon count sets G, the target edge length in art px, on a geometric ladder; the polygon tolerance derives from it as τ = G/4. 1% is the coarsest granularity at which no part of the drawing disappears, judged on the same fields the mesh is built from, and above that floor the chosen granularity is used exactly as set','- Material presets (matte / gloss plastic, wood, cloth, metal) with generated normal maps','- Back side: solid color, mirrored front, back artwork, or pattern tile','- Texture painting: one transparent layer on each of the two pattern pieces (front / back); strokes cross the outline onto the other piece, and paint on the turn splits across both layers by depth; pen pressure supported','- Sculpt brushes (Plush / Sphere): raise, dent (stops at the core — the total thickness never falls below twice the core floor, so nothing can be carved away), pinch, smooth, flatten and a graded restore, plus a one-step Clear sculpt. Sculpting is recorded as field edits in the same 2D field as the drawing, so it survives polygon-count changes and is baked into the GLB','- Mesh inspection views (wireframe overlay, flat shading) and clay mode','- GLB export; fur is a separate module (`assets/fur.js`)','',
+   '# MOKOMOKO 3D Generator','','A simple 3D model maker, built by a 2D graphic artist who couldn\'t make sense of Blender.','','Turn a 2D illustration into a puffy 3D model and export it as GLB — entirely in the browser.','','**Version: v0.8.1 (Beta)** — beta software, still in active development: features and behavior may change.','',
+   '## Features','- Plush / Dice / Sphere inflation modes','- Contour polygon as the mesh foundation: each silhouette loop is simplified at native resolution into a polygon (Douglas–Peucker + mandatory corner anchors + protected broad-arc tips, joined by straight segments); the interior is seeded with a regular triangular lattice (spacing ≈ 0.8·G, held at least 0.3 of a spacing away from the outline) and filled by a constrained Delaunay triangulation of that polygon, with the ~28° minimum-angle refinement kept as a patch only — it no longer sets the density — and the front/back sheets share its rim — the silhouette is the polygon at every setting','- One granularity slider: the Polygon count sets G, the target edge length in art px, on a geometric ladder; the polygon tolerance derives from it as τ = G/4. 1% is the coarsest granularity at which no part of the drawing disappears, judged on the same fields the mesh is built from, and above that floor the chosen granularity is used exactly as set','- Material presets (matte / gloss plastic, wood, cloth, metal) with generated normal maps','- Back side: solid color, mirrored front, back artwork, or pattern tile','- Texture painting: one transparent layer on each of the two pattern pieces (front / back); strokes cross the outline onto the other piece, and paint on the turn splits across both layers by depth; pen pressure supported','- Carve tool (in Paint mode): a signed height field beside the paint layer cuts relief into the derived normal map only — carve in, emboss, or level it back — independent of the colours, so clearing the paint leaves the carving and vice versa; depth 0–0.50 height units, plus a relief overlay that shades the carving alone on the pattern sheet; while a stroke runs, a cyan trajectory line traces the knife path on the model and on the sheet, fading out at stroke end (display only, never exported)','- Sculpt brushes (all shapes — Plush / Dice / Sphere): raise, dent (floored so the faces can never punch through — at the core on Plush / Sphere, where the total thickness never falls below twice the core floor; on Dice the two faces share a single dent budget, so even the thinnest die can be dented fully from one side yet never through — so nothing can be carved away), pinch, smooth, flatten and a graded restore, plus a one-step Clear sculpt. Sculpting is recorded as field edits in the same 2D field as the drawing, so it survives polygon-count changes and is baked into the GLB','- Mesh inspection views (wireframe overlay, flat shading) and clay mode','- GLB export; fur is a separate module (`assets/fur.js`)','',
    '## Usage','Open `index.html` (or serve the folder statically), load a transparent PNG, adjust, and export.','',
    '## Files','- `index.html` — the whole app (UI + geometry + export)','- `assets/three.min.js` — Three.js','- `assets/sample.png` — original sample art drawn from simple geometric shapes; free to redistribute','- `assets/fur.js` — optional fur module (not wired into the preview/export)','',
    '## Tech','Three.js + vanilla JavaScript. No build step; all processing is client-side. No generative AI: every shape is computed by plain code (outline detection, distance fields, meshing) — no 3D-generation model, no external service.','',
