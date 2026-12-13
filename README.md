@@ -1,6 +1,6 @@
 # MOKOMOKO 3D Generator
 
-**v0.8.1 — Beta**
+**v0.8.2 — Beta**
 
 **▶ Try it in your browser: https://usaminia.github.io/mokomoko-3d-generator/**
 
@@ -132,6 +132,7 @@ Open `index.html` in a browser (or use the GitHub Pages demo), drop a PNG, adjus
 - **Carve — v0.7.0–v0.7.1.** A fourth paint tool carves relief into the normal map independently of the colour texture. Before, relief came only from the painted composite's brightness, so a groove needed a dark line under it — and on dark art a painted groove could even come out as a ridge. Carve holds its own signed height field: Carve in, Emboss and Level, a Depth slider, a relief-only overlay in the pattern view, and Clear carve. v0.7.1 draws the stroke's trajectory while carving — a cut is only shading, so the path shows where the knife has already been. The same series taught orbiting an axis lock: start a drag straight, or hold Shift, and the rotation stays on that axis for the whole drag.
 - **Smart Object paint — v0.8.0.** Painting and carving are now kept internally at twice the texture size and rendered down to the texture's size for display and export — the Smart Object arrangement. Fine lines lose most of their stair-stepping and carved grooves keep their full depth and placement in the smaller map; the thinnest single-pixel lines do come out softer, which is the honest price of rendering down. Texture sizes, export size and render cost are unchanged, and the double-size master stays in memory for a possible future full-resolution export.
 - **Sculpting for Dice — v0.8.1.** The sculpt brushes now work on all three shapes. Dice needed one rule of its own: porting the plush core floor would have left almost no dent travel on a thin die, so Dice's two faces share a single dent budget — the corner radius — each side clamped against the other side's current height. A thin die still dents the full budget from one side, and denting the same spot from both sides stops exactly at the shared floor instead of punching through. The wall follows the sheets' rim vertices, so sculpting near the edge never opens a gap.
+- **GLB texture orientation fix — v0.8.2.** Exported UVs now follow the glTF convention, so textures appear correctly in Blender and game engines. The bake had been writing UVs in the tool's own preview convention — the preview never reads the baked UVs, so the flip only showed up outside the tool, with the model's pattern upside down in Blender. The preview, the embedded images and the skin weights are unchanged; only the exported UV coordinates moved.
 - **Simple motion.** After texture editing: a small motion sequencer, so a drawing can leave the tool as an animated game asset.
 
 ## License

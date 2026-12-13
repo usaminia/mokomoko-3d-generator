@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
-<title>MOKOMOKO 3D Generator v0.8.1 Beta — Turn 2D Art into a Puffy 3D Model (GLB)</title>
+<title>MOKOMOKO 3D Generator v0.8.2 Beta — Turn 2D Art into a Puffy 3D Model (GLB)</title>
 <meta name="description" content="A single-file browser tool that inflates a 2D illustration into a plush-like 3D model and exports GLB. Built with Three.js, no build step.">
 <style>
   :root{
@@ -159,7 +159,7 @@
 
 <aside id="panel">
   <button id="collapseBtn" aria-label="Toggle panel">－</button>
-  <h1><span data-i18n="title">MOKOMOKO 3D Generator</span><span class="badge" data-i18n="badgeVer">v0.8.1 Beta</span></h1>
+  <h1><span data-i18n="title">MOKOMOKO 3D Generator</span><span class="badge" data-i18n="badgeVer">v0.8.2 Beta</span></h1>
   <details class="fold">
     <summary data-i18n="noteToggle">About</summary>
     <p class="sub" data-i18n="subtitle">Turn a 2D illustration into a puffy 3D model and export it as GLB. Everything is computed locally in your browser — no uploads, no build step, and no generative AI: plain code builds every shape.</p>
@@ -19683,9 +19683,14 @@ function ttBakeGeometry(geo){
     if (grp === 1 && tileBack){
       var nxu = bw > 1 ? (fx - im.minX) / (bw - 1) : 0.5;
       var nyu = bh > 1 ? (fy - im.minY) / (bh - 1) : 0.5;
-      return [(1 - nxu) * rep, (1 - nyu) * rep];
+      return [(1 - nxu) * rep, nyu * rep];
     }
-    return [(fx + 0.5) / pw, 1 - (fy + 0.5) / ph];
+    /* glTF convention (v0.8.2): the baked TEXCOORD_0 measures
+       v DOWNWARD from the image top (v = (fy+0.5)/ph), because
+       glTF readers sample with flipY = false (PNG row 0 = top).
+       The tool's internal convention stays 1 − that (preview,
+       matPlanUv / skin sampling) — only this baked UV flips. */
+    return [(fx + 0.5) / pw, (fy + 0.5) / ph];
   }
   var copies = new Map();
   var cPos = [], cNrm = [], cUv = [], cPlan = [];
@@ -20158,7 +20163,7 @@ if (!SOFTWARE_GL) setTimeout(initEnv, 1500);
 (function(){
 'use strict';
 var JA = {
- title:"MOKOMOKO 3D Generator", badgeVer:"v0.8.1 ベータ版", subtitle:"2Dイラストを膨らんだ立体にして、GLBで書き出せるツールです。計算はすべてブラウザの中で完結し、アップロードもビルドも不要。3D生成AIは使わず、形はプログラムの計算だけで作ります。",
+ title:"MOKOMOKO 3D Generator", badgeVer:"v0.8.2 ベータ版", subtitle:"2Dイラストを膨らんだ立体にして、GLBで書き出せるツールです。計算はすべてブラウザの中で完結し、アップロードもビルドも不要。3D生成AIは使わず、形はプログラムの計算だけで作ります。",
  noteToggle:"説明",
  step1:"画像", step2:"かたち", step3:"仕上げ", step4:"材質", step5:"書き出し",
  secImage:"画像", pick:"画像を選ぶ", sample:"サンプルで試す",
@@ -20230,7 +20235,7 @@ if (jaB) jaB.addEventListener('click', function(){ setLang('ja'); });
 var rb = document.getElementById('readmeBtn');
 if (rb) rb.addEventListener('click', function(){
   var md = [
-   '# MOKOMOKO 3D Generator','','A simple 3D model maker, built by a 2D graphic artist who couldn\'t make sense of Blender.','','Turn a 2D illustration into a puffy 3D model and export it as GLB — entirely in the browser.','','**Version: v0.8.1 (Beta)** — beta software, still in active development: features and behavior may change.','',
+   '# MOKOMOKO 3D Generator','','A simple 3D model maker, built by a 2D graphic artist who couldn\'t make sense of Blender.','','Turn a 2D illustration into a puffy 3D model and export it as GLB — entirely in the browser.','','**Version: v0.8.2 (Beta)** — beta software, still in active development: features and behavior may change.','',
    '## Features','- Plush / Dice / Sphere inflation modes','- Contour polygon as the mesh foundation: each silhouette loop is simplified at native resolution into a polygon (Douglas–Peucker + mandatory corner anchors + protected broad-arc tips, joined by straight segments); the interior is seeded with a regular triangular lattice (spacing ≈ 0.8·G, held at least 0.3 of a spacing away from the outline) and filled by a constrained Delaunay triangulation of that polygon, with the ~28° minimum-angle refinement kept as a patch only — it no longer sets the density — and the front/back sheets share its rim — the silhouette is the polygon at every setting','- One granularity slider: the Polygon count sets G, the target edge length in art px, on a geometric ladder; the polygon tolerance derives from it as τ = G/4. 1% is the coarsest granularity at which no part of the drawing disappears, judged on the same fields the mesh is built from, and above that floor the chosen granularity is used exactly as set','- Material presets (matte / gloss plastic, wood, cloth, metal) with generated normal maps','- Back side: solid color, mirrored front, back artwork, or pattern tile','- Texture painting: one transparent layer on each of the two pattern pieces (front / back); strokes cross the outline onto the other piece, and paint on the turn splits across both layers by depth; pen pressure supported','- Carve tool (in Paint mode): a signed height field beside the paint layer cuts relief into the derived normal map only — carve in, emboss, or level it back — independent of the colours, so clearing the paint leaves the carving and vice versa; depth 0–0.50 height units, plus a relief overlay that shades the carving alone on the pattern sheet; while a stroke runs, a cyan trajectory line traces the knife path on the model and on the sheet, fading out at stroke end (display only, never exported)','- Sculpt brushes (all shapes — Plush / Dice / Sphere): raise, dent (floored so the faces can never punch through — at the core on Plush / Sphere, where the total thickness never falls below twice the core floor; on Dice the two faces share a single dent budget, so even the thinnest die can be dented fully from one side yet never through — so nothing can be carved away), pinch, smooth, flatten and a graded restore, plus a one-step Clear sculpt. Sculpting is recorded as field edits in the same 2D field as the drawing, so it survives polygon-count changes and is baked into the GLB','- Mesh inspection views (wireframe overlay, flat shading) and clay mode','- GLB export; fur is a separate module (`assets/fur.js`)','',
    '## Usage','Open `index.html` (or serve the folder statically), load a transparent PNG, adjust, and export.','',
    '## Files','- `index.html` — the whole app (UI + geometry + export)','- `assets/three.min.js` — Three.js','- `assets/sample.png` — original sample art drawn from simple geometric shapes; free to redistribute','- `assets/fur.js` — optional fur module (not wired into the preview/export)','',
