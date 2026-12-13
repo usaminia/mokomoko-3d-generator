@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
-<title>MOKOMOKO 3D Generator v0.3.5 Beta — Turn 2D Art into a Puffy 3D Model (GLB)</title>
+<title>MOKOMOKO 3D Generator v0.4.1 Beta — Turn 2D Art into a Puffy 3D Model (GLB)</title>
 <meta name="description" content="A single-file browser tool that inflates a 2D illustration into a plush-like 3D model and exports GLB. Built with Three.js, no build step.">
 <style>
   :root{
@@ -129,7 +129,7 @@
 
 <aside id="panel">
   <button id="collapseBtn" aria-label="Toggle panel">－</button>
-  <h1><span data-i18n="title">MOKOMOKO 3D Generator</span><span class="badge" data-i18n="badgeVer">v0.3.5 Beta</span></h1>
+  <h1><span data-i18n="title">MOKOMOKO 3D Generator</span><span class="badge" data-i18n="badgeVer">v0.4.1 Beta</span></h1>
   <details class="fold">
     <summary data-i18n="noteToggle">About</summary>
     <p class="sub" data-i18n="subtitle">Turn a 2D illustration into a puffy 3D model and export it as GLB. Everything is computed locally in your browser — no uploads, no build step, and no generative AI: plain code builds every shape.</p>
@@ -237,10 +237,13 @@
       </div>
       <div id="profileParams">
         <div class="row">
-          <label for="smooth" data-i18n="smooth">Contour smoothness</label>
-          <input type="range" id="smooth" min="0" max="100" step="1" value="50">
-          <span class="val" id="smoothVal">50%</span>
+          <label data-i18n="granularity">Contour polygon</label>
         </div>
+        <p class="note" id="smoothInfo"></p>
+        <details class="fold">
+          <summary data-i18n="noteToggle">About</summary>
+          <p class="note" data-i18n="smoothNote">The outline itself is the foundation of the mesh: each silhouette loop is simplified at the art's native resolution into a polygon — anchor points joined by straight segments. Anchors come from Douglas–Peucker simplification plus mandatory corner anchors, with broad-arc tips (a tail's end, a belly's apex) protected the same way corners are. There is no separate smoothness setting: the Polygon count slider's one granularity G sets the polygon's simplification tolerance too, as τ = G/4, so the outline and the mesh always share a single granularity.</p>
+        </details>
       </div>
       <div class="row">
         <label class="check"><input type="checkbox" id="spinToggle"> <span data-i18n="spin">Auto-rotate</span></label>
@@ -256,11 +259,11 @@
       </div>
       <details class="fold">
         <summary data-i18n="noteToggle">About</summary>
-        <p class="note" data-i18n="remeshNote">Shape is always computed on the finest grid; this slider sets the density of the finished mesh. The mesh is one uniform rule at every density — no local patch-ups. 1% is the coarsest density at which no part of the drawing disappears: that floor is set from the drawing itself, and above the floor the density you choose is used exactly as set. The gap between the flat facets and the true curved surface is measured on every build and stays at a fraction of a picture pixel over the surface at working densities.</p>
+        <p class="note" data-i18n="remeshNote">One slider sets the granularity of the whole model: G, the target edge length in art pixels, on a geometric ladder. The contour polygon is simplified with tolerance τ = G/4 derived from the same G, and its interior is triangulated at the same edge length — so the polygon count is simply what that granularity costs on this drawing. 1% is the coarsest granularity at which no part of the drawing disappears: the floor is the largest G whose polygon still contains every core component of the shape and whose triangulation keeps about two vertex rows across every part, judged on the same fields the mesh is built from. Above the floor, the granularity you choose is used exactly as set.</p>
       </details>
       <details class="more">
         <summary data-i18n="howTitle">How the shape is built</summary>
-        <p data-i18n="howBody">Heights come from an exact distance field of the silhouette (distance from the outline), smoothed and hole-filled, so the surface stays even up close. For the plush and sphere shapes, the whole solid — front, back and the turn between them — is taken from that field as one uniform mesh, so there is no separate rim strip and the triangles stay even all over. The artwork is not read from vertex UVs: every pixel works out its own flat position on the surface and reads the front or back texture there, blending the two across the turn by depth — exactly two textures, no side chart, and nothing about the picture depends on how the mesh is triangulated. The dice shape keeps its flat faces and beveled rim; its walls show the outline’s edge colours drawn out across them. Shapes are cached, so returning a slider to a previous value is instant.</p>
+        <p data-i18n="howBody">The contour polygon is the mesh's foundation. Each silhouette loop (outer loops and hole loops alike) is simplified at the art's native resolution into a polygon: a small set of anchor points — Douglas–Peucker, plus mandatory corner anchors so ear tips and corners sit exactly on the outline, plus protected broad-arc tips such as a tail's end — joined by straight segments and checked against the drawn outline. The Polygon count slider sets the one granularity G (target edge length in art pixels); the polygon's simplification tolerance is derived from it as τ = G/4, so a single number decides both the outline's vertices and the mesh's size. The polygon's interior is seeded with a regular triangular lattice — spacing about 0.8·G, with every lattice point held at least 0.3 of a spacing away from the outline — and filled by a constrained Delaunay triangulation of the polygon together with those lattice points, so the inside reads as ordered lattice rows and only the rim band, about one G wide, is irregular. A refinement toward a minimum angle of about 28° remains, but only as a patch: it splits the triangles that fail the angle bar, mostly in that rim band, and no longer decides how dense the mesh is. The front and back sheets share the polygon's rim vertices, lifted by the profile heights from the distance field — so the silhouette is the polygon itself at every setting, and at the coarsest setting the model is visibly that polygon, sharp ears and all. The artwork is not read from vertex UVs: every pixel works out its own flat position on the surface and reads the front or back texture there, blending the two across the turn by depth — exactly two textures, no side chart, and nothing about the picture depends on how the mesh is triangulated. The dice shape keeps its own outline path, its flat faces and beveled rim; its walls show the outline’s edge colours drawn out across them. Shapes are cached, so returning a slider to a previous value is instant.</p>
       </details>
     </div>
 
@@ -5433,6 +5436,40 @@ function fillTinyEnclosedHoles(mask, seen, w, h){
   }
 }
 
+/* the shape mask's cleanup as a standalone pass over any
+   mask: drop isolated pixels (<= 1 mask neighbour of 8), then
+   fill only the tiny enclosed holes (fillTinyEnclosedHoles).
+   Used for the native-resolution mask the contour curve is
+   fitted to; processImage's own 220 mask keeps its inline
+   copy of the same steps. */
+function cleanMaskInPlace(mask, w, h){
+  var x, y, i, n, ox, oy, nx, ny;
+  var snap = new Uint8Array(mask);
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++){
+    i = y * w + x; if (!snap[i]) continue;
+    n = 0;
+    for (oy = -1; oy <= 1; oy++) for (ox = -1; ox <= 1; ox++){
+      if (!ox && !oy) continue;
+      nx = x + ox; ny = y + oy;
+      if (nx >= 0 && ny >= 0 && nx < w && ny < h && snap[ny * w + nx]) n++;
+    }
+    if (n <= 1) mask[i] = 0;
+  }
+  var seen = new Uint8Array(w * h);
+  var stack = [];
+  function seed(j){ if (!mask[j] && !seen[j]){ seen[j] = 1; stack.push(j); } }
+  for (x = 0; x < w; x++){ seed(x); seed((h - 1) * w + x); }
+  for (y = 0; y < h; y++){ seed(y * w); seed(y * w + w - 1); }
+  while (stack.length){
+    var c = stack.pop(), cx = c % w, cy = (c / w) | 0;
+    if (cx > 0) seed(c - 1);
+    if (cx < w - 1) seed(c + 1);
+    if (cy > 0) seed(c - w);
+    if (cy < h - 1) seed(c + w);
+  }
+  fillTinyEnclosedHoles(mask, seen, w, h);
+}
+
 /* mode selection + mask extraction from an RGBA pixel array,
    shared by the shape mask (processImage) and the rig field
    (buildRigField) so both read one rule. Two traps are closed
@@ -5507,6 +5544,18 @@ function processImage(im, name){
   var data = (cw === pw && chh === ph) ? fullData : rigResample(fullData, cw, chh, pw, ph);
 
   var mask = silhouetteMaskFromPixels(data, pw, ph);
+
+  // --- native-resolution silhouette, kept for the contour
+  // curve (see the contour curve section): the curve that
+  // defines the outline is fitted to the drawing itself, not
+  // to the 220 mask — the ear tips are already displaced and
+  // the thin parts already thinned in the downscaled mask, so
+  // a curve fitted there would inherit those losses. The
+  // native pixels are the capped copy already read above
+  // (long side <= 2048); the mask rule and cleanup are the
+  // shape mask's own, run at native scale. ---
+  var natMask = silhouetteMaskFromPixels(fullData, cw, chh);
+  cleanMaskInPlace(natMask, cw, chh);
 
   // --- mask cleanup: the height field is only as clean as this mask.
   // A semi-transparent speckle inside the silhouette (common in soft,
@@ -5690,6 +5739,8 @@ function processImage(im, name){
   state.img = {
     name: name, srcImg: im, W: W, H: H, pw: pw, ph: ph, mask: mask, dist: dist, maxDist: maxDist,
     distRaw: distRaw, maxDistRaw: maxDistRaw,
+    natW: cw, natH: chh, natMask: natMask, _curve: null,
+    curveMaskC: null, curveDepth: null, curveMaxDepth: 0, curveTauQ: -1,
     minX: minX, minY: minY, maxX: maxX, maxY: maxY,
     texCanvas: tc, texture: tex, avgColor: avg, edgeColor: edge,
     normalCanvas: nrm.canvas, normalTex: nrm.tex
@@ -9021,6 +9072,2242 @@ function planarRemeshGeometry(geo, keepRatio){
   return best.geo;
 }
 
+/* ================= the contour curve (two-stage outline) =================
+   The outline is a defined object, built in two stages.
+
+   Stage 1 — the curve. From the NATIVE-resolution silhouette,
+   each closed loop (outer loops and hole loops alike) is
+   traced as a crack loop through pixel corners, then fitted
+   with the house recipe the Dice outline already uses —
+   Douglas–Peucker anchors plus mandatory corner anchors,
+   joined by a closed centripetal Catmull-Rom spline, with
+   fit-check rounds that insert an anchor wherever the spline
+   strays past its fit tolerance — except that the tolerance
+   here is the curve's own parameter τ (art px), set by the
+   Contour smoothness slider: detail smaller than τ is
+   discarded BY SIZE, whatever its wavelength, while corners
+   and tips keep anchors and stay on the curve. The slider
+   maps geometrically: 0% -> τ=8, 25% -> 4, 50% -> 2,
+   75% -> 1, 100% -> 0.5 (quantised to 25 steps so nearby
+   slider values share one extracted curve).
+
+   Stage 2 — polygonise. The shape field for Plush / Sphere
+   is the signed distance to that curve, sampled on the
+   processing grid (point-in-curve by scanline, distance by a
+   KD-tree over the spline samples — the lab prototype's own
+   construction). The curve is extracted once per (image, τ)
+   and is bit-identical at every polygon %: the polygon
+   slider only changes how finely the mesh approximates the
+   curve, never the curve itself. The polygon floor is judged
+   on this same field (see measureSilhouette's curve mode),
+   so floor and mesh never disagree about what the contour
+   is. Dice keeps its own processing-resolution outline path,
+   unchanged; the bone rig keeps its own higher-res mask. */
+
+/* slider % -> τ (art px), quantised to 25 geometric steps */
+function contourTauQ(pct){
+  var q = Math.round(Math.max(0, Math.min(100, pct)) / 100 * 24);
+  return { q: q, tau: 8 * Math.pow(2, -q / 6) };
+}
+
+/* crack tracing over a mask: ordered closed loops through
+   pixel corners, the loop polygon bounding exactly the mask
+   region (shoelace area == pixel count). Directed edges are
+   emitted with the mask on the left; at a saddle (two loops
+   touching at a corner) the sharpest right turn keeps the
+   two regions' loops separate. Port of the lab prototype. */
+function crackLoops(mask, w, h){
+  var nxt = new Map();
+  function add(ax, ay, bx, by){
+    var k = ax + ',' + ay;
+    var lst = nxt.get(k);
+    if (!lst){ lst = []; nxt.set(k, lst); }
+    lst.push([bx, by]);
+  }
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++){
+    if (!mask[y * w + x]) continue;
+    if (y === 0 || !mask[(y - 1) * w + x]) add(x + 1, y, x, y);                 // top, walk -x
+    if (y === h - 1 || !mask[(y + 1) * w + x]) add(x, y + 1, x + 1, y + 1);     // bottom, +x
+    if (x === 0 || !mask[y * w + x - 1]) add(x, y, x, y + 1);                   // left, +y
+    if (x === w - 1 || !mask[y * w + x + 1]) add(x + 1, y + 1, x + 1, y);       // right, -y
+  }
+  var used = new Set();
+  var loops = [];
+  nxt.forEach(function(lst, aKey){
+    var a = aKey.split(','); var ax = +a[0], ay = +a[1];
+    for (var bi = 0; bi < lst.length; bi++){
+      var b = lst[bi];
+      var eKey = aKey + '>' + b[0] + ',' + b[1];
+      if (used.has(eKey)) continue;
+      var loop = [[ax, ay]];
+      var prev = [ax, ay], cur = b;
+      used.add(eKey);
+      var guard = 0;
+      while ((cur[0] !== ax || cur[1] !== ay) && guard++ < 2000000){
+        loop.push(cur);
+        var cands = nxt.get(cur[0] + ',' + cur[1]) || [];
+        var nxtPt = null;
+        var avail = [];
+        for (var ci = 0; ci < cands.length; ci++)
+          if (!used.has(cur[0] + ',' + cur[1] + '>' + cands[ci][0] + ',' + cands[ci][1])) avail.push(cands[ci]);
+        if (!avail.length) break;
+        if (avail.length === 1) nxtPt = avail[0];
+        else {
+          var dinx = cur[0] - prev[0], diny = cur[1] - prev[1];
+          var best = -Infinity;
+          for (var ai = 0; ai < avail.length; ai++){
+            var doutx = avail[ai][0] - cur[0], douty = avail[ai][1] - cur[1];
+            var cross = dinx * douty - diny * doutx;
+            if (cross > best){ best = cross; nxtPt = avail[ai]; }
+          }
+        }
+        used.add(cur[0] + ',' + cur[1] + '>' + nxtPt[0] + ',' + nxtPt[1]);
+        prev = cur; cur = nxtPt;
+      }
+      if (loop.length >= 4) loops.push(loop);
+    }
+  });
+  return loops;
+}
+function loopSignedArea(loop){
+  var a = 0;
+  for (var i = 0; i < loop.length; i++){
+    var p = loop[i], q = loop[(i + 1) % loop.length];
+    a += p[0] * q[1] - q[0] * p[1];
+  }
+  return a / 2;
+}
+
+/* Douglas–Peucker anchors + mandatory corner anchors for one
+   loop, at tolerance tau (art px). Corner anchors: a turn of
+   more than ~55° measured over a ±6 art-px arc baseline,
+   accepted corners at least 4 art px of arc apart — the lab
+   recipe, scaled to art px. Returns the kept loop indices in
+   loop order. */
+function contourAnchorsOf(loop, tau){
+  var k = loop.length;
+  function farFrom(i0){
+    var bx = loop[i0][0], by = loop[i0][1], bd = -1, bi = i0;
+    for (var i = 0; i < k; i++){
+      var dx = loop[i][0] - bx, dy = loop[i][1] - by, d = dx * dx + dy * dy;
+      if (d > bd){ bd = d; bi = i; }
+    }
+    return bi;
+  }
+  var a0 = farFrom(0), b0 = farFrom(a0);
+  var keep = new Uint8Array(k);
+  keep[a0] = 1; keep[b0] = 1;
+  function dpChain(idxs){
+    var stack = [[0, idxs.length - 1]];
+    while (stack.length){
+      var rg = stack.pop(), lo = rg[0], hi = rg[1];
+      if (hi - lo < 2) continue;
+      var A = loop[idxs[lo]], B = loop[idxs[hi]];
+      var abx = B[0] - A[0], aby = B[1] - A[1];
+      var abl = Math.hypot(abx, aby);
+      var maxD = 0, maxI = -1;
+      for (var ii = lo + 1; ii < hi; ii++){
+        var P = loop[idxs[ii]];
+        var dev = abl < 1e-9
+          ? Math.hypot(P[0] - A[0], P[1] - A[1])
+          : Math.abs((P[0] - A[0]) * aby - (P[1] - A[1]) * abx) / abl;
+        if (dev > maxD){ maxD = dev; maxI = ii; }
+      }
+      if (maxI > 0 && maxD > tau){
+        keep[idxs[maxI]] = 1;
+        stack.push([lo, maxI]);
+        stack.push([maxI, hi]);
+      }
+    }
+  }
+  var c1 = [], c2 = [], ci;
+  for (ci = a0; ; ci = (ci + 1) % k){ c1.push(ci); if (ci === b0) break; }
+  for (ci = b0; ; ci = (ci + 1) % k){ c2.push(ci); if (ci === a0) break; }
+  dpChain(c1); dpChain(c2);
+  // mandatory corner anchors
+  var pre = new Float64Array(k + 1);
+  for (var i = 1; i <= k; i++){
+    var pa = loop[i - 1], pb = loop[i % k];
+    pre[i] = pre[i - 1] + Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+  }
+  var tot = pre[k];
+  function ptAtArc(t){
+    t = ((t % tot) + tot) % tot;
+    var lo = 0, hi = k;
+    while (lo < hi){ var mid = (lo + hi) >> 1; if (pre[mid + 1] < t) lo = mid + 1; else hi = mid; }
+    var seg = lo, sl = Math.max(1e-9, pre[seg + 1] - pre[seg]);
+    var f = (t - pre[seg]) / sl;
+    var A = loop[seg % k], B = loop[(seg + 1) % k];
+    return [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f];
+  }
+  var CORNER_BASE = 6.0, CORNER_SEP = 4.0;
+  var cands = [];
+  for (i = 0; i < k; i++){
+    var pA = ptAtArc(pre[i] - CORNER_BASE), pB = loop[i], pC = ptAtArc(pre[i] + CORNER_BASE);
+    var v1x = pB[0] - pA[0], v1y = pB[1] - pA[1], v2x = pC[0] - pB[0], v2y = pC[1] - pB[1];
+    var l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+    if (l1 < 1e-6 || l2 < 1e-6) continue;
+    var cs = (v1x * v2x + v1y * v2y) / (l1 * l2);
+    if (cs < 0.57) cands.push([cs, i]); // turn > ~55°
+  }
+  cands.sort(function(x, y){ return x[0] - y[0]; });
+  var taken = [];
+  for (i = 0; i < cands.length; i++){
+    var idx = cands[i][1], ok = true;
+    for (var qq = 0; qq < taken.length; qq++){
+      var dArc = Math.abs(pre[idx] - pre[taken[qq]]);
+      if (Math.min(dArc, tot - dArc) < CORNER_SEP){ ok = false; break; }
+    }
+    if (ok){ keep[idx] = 1; taken.push(idx); }
+  }
+  var out = [];
+  for (i = 0; i < k; i++) if (keep[i]) out.push(i);
+  return out;
+}
+
+/* closed centripetal Catmull-Rom through anchor points,
+   sampled every ~0.5 art px (Barry–Goldman pyramid, the same
+   evaluation the Dice outline uses) */
+function contourSplineSamples(anchorPts){
+  var m = anchorPts.length, samples = [];
+  function pt(i){ return anchorPts[((i % m) + m) % m]; }
+  for (var i = 0; i < m; i++){
+    var P0 = pt(i - 1), P1 = pt(i), P2 = pt(i + 1), P3 = pt(i + 2);
+    var d01 = Math.max(1e-4, Math.hypot(P1[0] - P0[0], P1[1] - P0[1]));
+    var d12 = Math.max(1e-4, Math.hypot(P2[0] - P1[0], P2[1] - P1[1]));
+    var d23 = Math.max(1e-4, Math.hypot(P3[0] - P2[0], P3[1] - P2[1]));
+    var t0 = 0, t1 = t0 + Math.sqrt(d01), t2 = t1 + Math.sqrt(d12), t3 = t2 + Math.sqrt(d23);
+    var n = Math.max(2, Math.ceil(d12 / 0.5));
+    for (var j = 0; j < n; j++){
+      var t = t1 + (t2 - t1) * (j / n);
+      var A1x = (P0[0] * (t1 - t) + P1[0] * (t - t0)) / (t1 - t0);
+      var A1y = (P0[1] * (t1 - t) + P1[1] * (t - t0)) / (t1 - t0);
+      var A2x = (P1[0] * (t2 - t) + P2[0] * (t - t1)) / (t2 - t1);
+      var A2y = (P1[1] * (t2 - t) + P2[1] * (t - t1)) / (t2 - t1);
+      var A3x = (P2[0] * (t3 - t) + P3[0] * (t - t2)) / (t3 - t2);
+      var A3y = (P2[1] * (t3 - t) + P3[1] * (t - t2)) / (t3 - t2);
+      var B1x = (A1x * (t2 - t) + A2x * (t - t0)) / (t2 - t0);
+      var B1y = (A1y * (t2 - t) + A2y * (t - t0)) / (t2 - t0);
+      var B2x = (A2x * (t3 - t) + A3x * (t - t1)) / (t3 - t1);
+      var B2y = (A2y * (t3 - t) + A3y * (t - t1)) / (t3 - t1);
+      samples.push([(B1x * (t2 - t) + B2x * (t - t1)) / (t2 - t1),
+                    (B1y * (t2 - t) + B2y * (t - t1)) / (t2 - t1)]);
+    }
+  }
+  return samples;
+}
+
+/* distance from every loop point to the nearest spline
+   sample, via a uniform grid hash over the samples with
+   expanding-ring search (loop points sit within a few px of
+   the curve by construction, so the rings stay small; a
+   global scan is the fallback) */
+function contourLoopDevs(loop, samples){
+  var CELL = 8;
+  var grid = new Map();
+  for (var i = 0; i < samples.length; i++){
+    var key = Math.floor(samples[i][0] / CELL) + ',' + Math.floor(samples[i][1] / CELL);
+    var lst = grid.get(key);
+    if (!lst){ lst = []; grid.set(key, lst); }
+    lst.push(i);
+  }
+  var devs = new Float64Array(loop.length);
+  for (var li = 0; li < loop.length; li++){
+    var px = loop[li][0], py = loop[li][1];
+    var cx = Math.floor(px / CELL), cy = Math.floor(py / CELL);
+    var best = Infinity;
+    for (var r = 0; r <= 30; r++){
+      for (var oy = -r; oy <= r; oy++) for (var ox = -r; ox <= r; ox++){
+        if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
+        var lst2 = grid.get((cx + ox) + ',' + (cy + oy));
+        if (!lst2) continue;
+        for (var si = 0; si < lst2.length; si++){
+          var sp = samples[lst2[si]];
+          var dx = sp[0] - px, dy = sp[1] - py, d = dx * dx + dy * dy;
+          if (d < best) best = d;
+        }
+      }
+      if (best <= (r - 1) * CELL * (r - 1) * CELL && r >= 2) break;
+      if (r === 30){
+        for (var gi = 0; gi < samples.length; gi++){
+          var dx2 = samples[gi][0] - px, dy2 = samples[gi][1] - py, d2 = dx2 * dx2 + dy2 * dy2;
+          if (d2 < best) best = d2;
+        }
+      }
+    }
+    devs[li] = Math.sqrt(best);
+  }
+  return devs;
+}
+
+/* fit one loop: DP + corner anchors, then fit-check rounds
+   inserting the worst loop point until the spline's max
+   deviation from the loop is <= max(1.3τ, τ + 0.75) */
+function fitContourLoop(loop, tau){
+  var anchorIdx = contourAnchorsOf(loop, tau);
+  if (anchorIdx.length < 3){
+    return { anchors: loop.slice(), samples: loop.slice(), anchorCount: loop.length, rounds: 0 };
+  }
+  var fitTol = Math.max(1.3 * tau, tau + 0.75);
+  var samples = null, rounds = 0;
+  for (rounds = 0; rounds < 12; rounds++){
+    var anchorPts = anchorIdx.map(function(ii){ return loop[ii]; });
+    samples = contourSplineSamples(anchorPts);
+    var devs = contourLoopDevs(loop, samples);
+    var worst = 0, wi = -1;
+    for (var i = 0; i < devs.length; i++) if (devs[i] > worst){ worst = devs[i]; wi = i; }
+    if (worst <= fitTol || wi < 0) break;
+    if (anchorIdx.indexOf(wi) >= 0) break;
+    var pos = 0;
+    while (pos < anchorIdx.length && anchorIdx[pos] < wi) pos++;
+    anchorIdx.splice(pos, 0, wi);
+  }
+  var finalPts = anchorIdx.map(function(ii){ return loop[ii]; });
+  if (!samples) samples = contourSplineSamples(finalPts);
+  return { anchors: finalPts, samples: samples, anchorCount: anchorIdx.length, rounds: rounds };
+}
+
+/* balanced KD-tree over 2D points; nearest() returns the
+   Euclidean distance to the closest point */
+function makeKDTree(pts){
+  var n = pts.length;
+  var px = new Float64Array(n), py = new Float64Array(n);
+  var order = new Array(n);
+  for (var i = 0; i < n; i++){ px[i] = pts[i][0]; py[i] = pts[i][1]; order[i] = i; }
+  (function build(lo, hi, depth){
+    if (hi - lo <= 1) return;
+    var axis = depth & 1;
+    var mid = (lo + hi) >> 1;
+    var sub = order.slice(lo, hi);
+    sub.sort(function(a, b){ return (axis ? py[a] - py[b] : px[a] - px[b]) || (axis ? px[a] - px[b] : py[a] - py[b]); });
+    for (var t = 0; t < sub.length; t++) order[lo + t] = sub[t];
+    build(lo, mid, depth + 1);
+    build(mid + 1, hi, depth + 1);
+  })(0, n, 0);
+  function query(x, y, seed){
+    var best = Infinity, bestIdx = -1;
+    if (seed >= 0 && seed < n){
+      var sdx = x - px[seed], sdy = y - py[seed];
+      best = sdx * sdx + sdy * sdy;
+      bestIdx = seed;
+    }
+    (function rec(lo, hi, depth){
+      if (hi - lo <= 0) return;
+      var mid = (lo + hi) >> 1;
+      var p = order[mid];
+      var dx = x - px[p], dy = y - py[p];
+      var d = dx * dx + dy * dy;
+      if (d < best){ best = d; bestIdx = p; }
+      var axis = depth & 1;
+      var diff = axis ? dy : dx;
+      if (diff < 0){
+        rec(lo, mid, depth + 1);
+        if (diff * diff < best) rec(mid + 1, hi, depth + 1);
+      } else {
+        rec(mid + 1, hi, depth + 1);
+        if (diff * diff < best) rec(lo, mid, depth + 1);
+      }
+    })(0, n, 0);
+    return { d: Math.sqrt(best), idx: bestIdx };
+  }
+  return { nearest: function(x, y){ return query(x, y, -1).d; }, query: query, count: n };
+}
+
+/* the contour curve for the current image + slider value,
+   extracted once and cached on the image record (per τ step).
+   Also builds the curve's signed-distance field on the
+   processing grid and the curve region the floor judges:
+   im.curveMaskC / im.curveDepth / im.curveMaxDepth. Returns
+   null when no curve can be extracted (callers fall back to
+   the mask field). */
+function getContourCurve(){
+  var im = state.img;
+  if (!im || !im.natMask) return null;
+  /* v0.4.0: the curve extracted here is the REFERENCE curve
+     (fixed τ = 2 art px, the old default) — it no longer
+     drives the mesh; it only supplies the core field the
+     contour-first floor is judged on. The mesh's own polygon
+     is extracted per granularity by cfExtractPolygons. */
+  var tq = { q: 12, tau: 2 };
+  if (im._curve && im._curve.q === tq.q) return im._curve;
+  if (!im._curveMap) im._curveMap = new Map();
+  var hitC = im._curveMap.get(tq.q);
+  if (hitC){
+    im._curve = hitC;
+    im.curveMaskC = hitC.maskC;
+    im.curveDepth = hitC.depth;
+    im.curveMaxDepth = hitC.maxDepth;
+    im.curveTauQ = hitC.q;
+    window.__contour = { tau: hitC.tau, q: hitC.q, anchors: hitC.totalAnchors,
+      loops: hitC.loops.length, loopAnchors: hitC.loops.map(function(f){ return f.anchorCount; }),
+      sampleHash: hitC.sampleHash, extractMs: hitC.extractMs, fieldMs: hitC.fieldMs, cached: true };
+    return hitC;
+  }
+  var t0 = performance.now();
+  var rawLoops = crackLoops(im.natMask, im.natW, im.natH);
+  var cands = [];
+  for (var i = 0; i < rawLoops.length; i++){
+    var ar = Math.abs(loopSignedArea(rawLoops[i]));
+    if (ar >= 4) cands.push({ loop: rawLoops[i], area: ar });
+  }
+  cands.sort(function(a, b){ return b.area - a.area; });
+  if (cands.length > 64) cands.length = 64;
+  if (!cands.length) return null;
+  var fitted = [], totalAnchors = 0, allSamples = [];
+  for (i = 0; i < cands.length; i++){
+    var f = fitContourLoop(cands[i].loop, tq.tau);
+    fitted.push(f);
+    totalAnchors += f.anchorCount;
+    for (var si = 0; si < f.samples.length; si++) allSamples.push(f.samples[si]);
+  }
+  var t1 = performance.now();
+  // signed distance field on the processing grid (field px).
+  // Sign and region come from the scanline fill below. The
+  // magnitude is the EXACT distance to the curve (KD-tree
+  // over the spline samples) in the band that decides the
+  // silhouette (|d| <= 2 field px); further out it blends
+  // into the raster EDT of the curve region — there a
+  // sub-cell magnitude error moves only the profile height
+  // by ~1% of peak, while a KD query that far from the curve
+  // prunes too weakly to be worth 48k of them.
+  var pw = im.pw, ph = im.ph;
+  var kd = makeKDTree(allSamples);
+  var scaleF = 0.5 * (pw / im.natW + ph / im.natH); // art px -> field px
+  var d2 = new Float32Array(pw * ph);
+  var maskC = new Uint8Array(pw * ph);
+  var depth = new Float32Array(pw * ph);
+  var maxDepth = 0;
+  var seed = -1;
+  for (var gy = 0; gy < ph; gy++){
+    var ay = (gy + 0.5) * im.natH / ph;
+    var xs = [];
+    for (var li = 0; li < fitted.length; li++){
+      var sm = fitted[li].samples, m = sm.length;
+      for (var sg = 0; sg < m; sg++){
+        var A = sm[sg], B = sm[(sg + 1) % m];
+        if ((A[1] <= ay && B[1] > ay) || (B[1] <= ay && A[1] > ay))
+          xs.push(A[0] + (ay - A[1]) * (B[0] - A[0]) / (B[1] - A[1]));
+      }
+    }
+    xs.sort(function(a, b){ return a - b; });
+    for (var gx = 0; gx < pw; gx++){
+      var ax = (gx + 0.5) * im.natW / pw;
+      var inside = 0;
+      for (var pp = 0; pp + 1 < xs.length; pp += 2)
+        if (xs[pp] <= ax && ax < xs[pp + 1]){ inside = 1; break; }
+      maskC[gy * pw + gx] = inside;
+    }
+  }
+  var invC = new Uint8Array(pw * ph);
+  for (i = 0; i < pw * ph; i++) invC[i] = maskC[i] ? 0 : 1;
+  var eIn = edtExact(maskC, pw, ph), eOut = edtExact(invC, pw, ph);
+  for (var gy2 = 0; gy2 < ph; gy2++){
+    var ay2 = (gy2 + 0.5) * im.natH / ph;
+    for (var gx2 = 0; gx2 < pw; gx2++){
+      var gi2 = gy2 * pw + gx2;
+      var d0 = eOut[gi2] - eIn[gi2]; // raster signed distance, negative inside
+      var ad0 = Math.abs(d0);
+      var dist;
+      if (ad0 >= 3){
+        dist = d0;
+      } else {
+        // seeded KD query: the previous grid point's nearest
+        // sample is within a few px of this one's (the curve
+        // is one-dimensional), and seeding its distance prunes
+        // most of the tree search
+        var ax2 = (gx2 + 0.5) * im.natW / pw;
+        var kres = kd.query(ax2, ay2, seed);
+        seed = kres.idx;
+        var ex = (maskC[gi2] ? -1 : 1) * kres.d * scaleF;
+        if (ad0 <= 2) dist = ex;
+        else {
+          var tb = ad0 - 2;
+          tb = tb * tb * (3 - 2 * tb);
+          dist = ex * (1 - tb) + d0 * tb;
+        }
+      }
+      d2[gi2] = dist;
+      depth[gi2] = maskC[gi2] ? -dist : 0;
+      if (depth[gi2] > maxDepth) maxDepth = depth[gi2];
+    }
+  }
+  var t2 = performance.now();
+  var hash = 0;
+  for (i = 0; i < allSamples.length; i++){
+    hash = ((hash * 31) + Math.round(allSamples[i][0] * 64)) | 0;
+    hash = ((hash * 31) + Math.round(allSamples[i][1] * 64)) | 0;
+  }
+  var curve = { q: tq.q, tau: tq.tau, loops: fitted, totalAnchors: totalAnchors,
+                d2: d2, sampleHash: hash, maskC: maskC, depth: depth, maxDepth: maxDepth,
+                extractMs: Math.round(t1 - t0), fieldMs: Math.round(t2 - t1) };
+  im._curveMap.set(tq.q, curve);
+  if (im._curveMap.size > 6){
+    // keep the cache small: drop the oldest τ step that is
+    // not the one just built
+    var firstKey = im._curveMap.keys().next().value;
+    if (firstKey !== tq.q) im._curveMap.delete(firstKey);
+  }
+  im._curve = curve;
+  im.curveMaskC = maskC;
+  im.curveDepth = depth;
+  im.curveMaxDepth = maxDepth;
+  im.curveTauQ = tq.q;
+  window.__contour = { tau: tq.tau, q: tq.q, anchors: totalAnchors,
+    loops: fitted.length, loopAnchors: fitted.map(function(f){ return f.anchorCount; }),
+    sampleHash: hash, extractMs: curve.extractMs, fieldMs: curve.fieldMs };
+  return curve;
+}
+
+/* the granularity readout under the Contour polygon label:
+   the one knob's derived values (G, τ = G/4) and the contour
+   vertex count the current build actually produced — the
+   user thinks in vertex counts (VF3 -> VF1), so the count
+   stays visible. Information only; there is no second
+   contour slider any more (v0.4.0). */
+function updateSmoothInfo(){
+  var el = $('smoothInfo');
+  if (!el) return;
+  var ja = document.documentElement.lang === 'ja';
+  /* the readout describes the INSTALLED body: installBody
+     sets __meshStats from the entry it installs, so a
+     geometry-cache hit (which skips the build) still reads
+     correctly — __cf alone would go stale there, since it
+     holds the last *built* entry's numbers. __cf is only
+     the pre-install source (during a build). */
+  var ms = (typeof window !== 'undefined') ? window.__meshStats : null;
+  var cf = null;
+  if (ms && ms.builder === 'contour-first')
+    cf = { G: ms.G, tau: ms.tau, contourVerts: ms.contourVerts };
+  else if (!ms && typeof window !== 'undefined' && window.__cf && window.__cf.imgSerial === imgSerial)
+    cf = window.__cf;
+  if (!cf){
+    el.textContent = ja ? 'G — px ・ τ — px ・ 輪郭の頂点 —' : 'G — px · τ — px · contour vertices —';
+    return;
+  }
+  var gTxt = String(Math.round(cf.G * 10) / 10);
+  var tauTxt = String(Math.round(cf.tau * 100) / 100);
+  el.textContent = ja
+    ? 'G ' + gTxt + ' px ・ τ ' + tauTxt + ' px ・ 輪郭の頂点 ' + cf.contourVerts
+    : 'G ' + gTxt + ' px · τ ' + tauTxt + ' px · contour vertices ' + cf.contourVerts;
+}
+
+/* pitch recalibration for the curve field, from the lab's
+   measured trade-off curves (contour-proto Part 2 §C): at
+   MATCHED silhouette deviation against the art, the curve
+   pipeline needs ~35% fewer triangles than the old blurred
+   field at the 50% quality level (a pitch ×1.24 buys the
+   same deviation), and ~9% MORE at the floor's quality level
+   (pitch ×0.96) — the coarse net's own error dominates there
+   and the blur's pre-rounding genuinely helped. The
+   multiplier interpolates geometrically between those two
+   measured points (log % scale) and returns to ×1.0 at
+   100%, where the pitch clamp is the binding limit anyway.
+   Each % therefore keeps the visual quality it had, while
+   the mesh that buys it follows the curve field. The floor
+   search itself is NOT recalibrated: it still starts from
+   the raw 1% pitch and steps down until the core passes. */
+function curvePitchCalib(pct){
+  var p = Math.max(1, Math.min(100, pct));
+  if (p <= 50){
+    var t = Math.log(p) / Math.log(50);
+    return 0.96 * Math.pow(1.24 / 0.96, t);
+  }
+  var t2 = Math.log(p / 50) / Math.log(2);
+  return 1.24 * Math.pow(1.0 / 1.24, t2);
+}
+
+/* ================= contour-first build (v0.4.0; lattice interior v0.4.1) =================
+   The foundation swap the lab validated (contourfirst-proto
+   REPORT.md): for Plush / Sphere the contour POLYGON is the
+   mesh basis — not a grid, not a fitted spline. Each
+   silhouette loop is simplified at NATIVE resolution with
+   the house recipe (Douglas–Peucker anchors + mandatory
+   corner anchors + fit-check insertion), with ONE added
+   anchor rule from the manual-polygon analysis: broad-arc
+   extrema (a tail's tip, a belly's apex — local maxima of
+   the radial distance from the loop centroid, prominence-
+   gated) are protected the way corner anchors protect sharp
+   turns, because DP alone starves broad round features at
+   coarse τ. The polygon is the anchors joined by STRAIGHT
+   segments, fitted against the drawn outline with the same
+   tolerance formula as the old spline fit-check.
+
+   ONE granularity parameter: the Polygon slider (%) maps to
+   G, the target edge length in art px, on a geometric
+   ladder; the polygon tolerance is derived as τ = G/4 (the
+   lab's validated coupling: deviation budget ≈ G/3; τ = G/2
+   fails at coarse G). The interior is a constrained
+   Delaunay triangulation of the polygon with constraint
+   recovery, PLUS the lab's chord-split repair for interior
+   edges joining two rim vertices (they would pinch the
+   surface to z = 0 and break manifoldness). Since v0.4.1
+   (lab REPORT3) the interior's DENSITY is set by a regular
+   triangular lattice seeded over the region (orientation A,
+   spacing s ≈ 0.81·G — the lab's ≈0.9·G re-calibrated
+   against the shipped refinement baseline — points kept at
+   least 0.3·s away from the contour), and the Ruppert-style
+   refinement toward a
+   28° minimum angle is PATCH ONLY: it may split triangles
+   that fail the angle bar — expected mostly in the rim band
+   where the lattice meets the contour — and no longer
+   carries a max-area driver. Front and back sheets share
+   the rim
+   polygon; heights come from the EXISTING profile laws over
+   the polygon region's distance field, unchanged. The
+   silhouette is therefore the polygon at every setting.
+
+   The floor is re-derived in the new architecture's terms:
+   the coarsest G is the largest G where (a) the polygon at
+   τ = G/4 still contains every core component of the
+   (reference) curve field, and (b) the triangulated mesh at
+   that G still passes the same core test — a part whose
+   width cannot hold ~2 vertex rows loses its core coverage
+   and fails (b), which is the "no part disappears" guarantee
+   restated for a polygon basis. Dice keeps its own path,
+   untouched; the surface-nets build below remains only as a
+   fallback for images where no polygon can be extracted. */
+
+function cfArtScale(){
+  var im = state.img;
+  if (!im || !im.natW || !im.natH) return 1;
+  return Math.max(0.05, Math.sqrt(im.natW * im.natH) / 900);
+}
+function cfFieldScale(){
+  var im = state.img;
+  return 0.5 * (im.pw / im.natW + im.ph / im.natH); // art px -> field px
+}
+
+/* broad-arc extrema anchors: local maxima of the loop's
+   radial distance from its area centroid, smoothed over an
+   arc window, with prominence at least max(2, 1.5τ) art px.
+   Sets bits in `keep` (loop indices). Returns the count
+   added. Flat loops (a circle's radial distance is constant)
+   gain nothing; protruding round tips (tail, belly) gain
+   the anchor DP would have cut across. */
+function cfArcExtremaAnchors(loop, tau, keep){
+  var k = loop.length;
+  if (k < 24) return 0;
+  var cx = 0, cy = 0, a2 = 0, i;
+  for (i = 0; i < k; i++){
+    var p = loop[i], q = loop[(i + 1) % k];
+    var cr = p[0] * q[1] - q[0] * p[1];
+    a2 += cr; cx += (p[0] + q[0]) * cr; cy += (p[1] + q[1]) * cr;
+  }
+  if (Math.abs(a2) < 1e-9) return 0;
+  cx /= 3 * a2; cy /= 3 * a2;
+  var arc = new Float64Array(k + 1);
+  for (i = 1; i <= k; i++){
+    var pa = loop[i - 1], pb = loop[i % k];
+    arc[i] = arc[i - 1] + Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+  }
+  var tot = arc[k];
+  if (tot < 48) return 0;
+  var r = new Float64Array(k);
+  for (i = 0; i < k; i++) r[i] = Math.hypot(loop[i][0] - cx, loop[i][1] - cy);
+  var W = Math.max(6, tot / 48); // smoothing / neighbourhood arc window (art px)
+  var wIdx = Math.max(2, Math.round(W)); // crack steps are ~1 art px
+  var rs = new Float64Array(k);
+  for (i = 0; i < k; i++){
+    var acc = 0, cnt = 0;
+    for (var j = -wIdx; j <= wIdx; j++){
+      acc += r[((i + j) % k + k) % k]; cnt++;
+    }
+    rs[i] = acc / cnt;
+  }
+  var prom = Math.max(2, 1.5 * tau);
+  var cands = [];
+  for (i = 0; i < k; i++){
+    var mx = -Infinity, mn = Infinity;
+    for (var j2 = -wIdx; j2 <= wIdx; j2++){
+      var v = rs[((i + j2) % k + k) % k];
+      if (v > mx) mx = v;
+      if (v < mn) mn = v;
+    }
+    if (rs[i] >= mx - 1e-9 && rs[i] - mn >= prom) cands.push([rs[i], i]);
+  }
+  cands.sort(function(a, b){ return b[0] - a[0]; });
+  var taken = [], added = 0;
+  for (var ci = 0; ci < cands.length && added < 32; ci++){
+    var idx = cands[ci][1], ok = true;
+    for (var ti = 0; ti < taken.length; ti++){
+      var dArc = Math.abs(arc[idx] - arc[taken[ti]]);
+      if (Math.min(dArc, tot - dArc) < W * 0.5){ ok = false; break; }
+    }
+    if (!ok) continue;
+    // snap to the unsmoothed radial argmax near the candidate
+    var bestI = idx, bestR = -Infinity;
+    for (var j3 = -wIdx; j3 <= wIdx; j3++){
+      var ii = ((idx + j3) % k + k) % k;
+      if (r[ii] > bestR){ bestR = r[ii]; bestI = ii; }
+    }
+    if (!keep[bestI]){ keep[bestI] = 1; added++; }
+    taken.push(idx);
+  }
+  return added;
+}
+
+/* fit one loop as a POLYGON: DP + corner anchors + broad-arc
+   extrema anchors, then fit-check rounds inserting the worst
+   loop point until the STRAIGHT polygon's max deviation from
+   the loop is <= max(1.3τ, τ + 0.75) — the lab's
+   fit_polygon, with deviation measured to the polygon's own
+   dense edge samples (the contourLoopDevs grid hash). */
+function cfFitPolygonLoop(loop, tau){
+  var anchorIdx = contourAnchorsOf(loop, tau);
+  if (anchorIdx.length < 3){
+    return { anchors: loop.slice(), anchorCount: loop.length };
+  }
+  var keep = new Uint8Array(loop.length);
+  for (var i = 0; i < anchorIdx.length; i++) keep[anchorIdx[i]] = 1;
+  cfArcExtremaAnchors(loop, tau, keep);
+  anchorIdx = [];
+  for (i = 0; i < loop.length; i++) if (keep[i]) anchorIdx.push(i);
+  var fitTol = Math.max(1.3 * tau, tau + 0.75);
+  for (var round = 0; round < 24; round++){
+    var pts = anchorIdx.map(function(ii){ return loop[ii]; });
+    // dense samples along the polygon's straight edges
+    var samples = [];
+    for (var si = 0; si < pts.length; si++){
+      var A = pts[si], B = pts[(si + 1) % pts.length];
+      var L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      var n = Math.max(1, Math.ceil(L / 0.75));
+      for (var j = 0; j < n; j++) samples.push([A[0] + (B[0] - A[0]) * (j / n), A[1] + (B[1] - A[1]) * (j / n)]);
+    }
+    var devs = contourLoopDevs(loop, samples);
+    var worst = 0, wi = -1;
+    for (i = 0; i < devs.length; i++) if (devs[i] > worst){ worst = devs[i]; wi = i; }
+    if (worst <= fitTol || wi < 0) break;
+    if (anchorIdx.indexOf(wi) >= 0) break;
+    var pos = 0;
+    while (pos < anchorIdx.length && anchorIdx[pos] < wi) pos++;
+    anchorIdx.splice(pos, 0, wi);
+  }
+  var finalPts = anchorIdx.map(function(ii){ return loop[ii]; });
+  return { anchors: finalPts, anchorCount: anchorIdx.length };
+}
+
+/* extract the contour polygons (art px) at tolerance tau:
+   crack loops at native resolution, loops classified into
+   outers / holes by containment parity, each fitted as a
+   straight-segment polygon. Cached per (image, tau). */
+var cfPolyCache = new Map();
+function cfExtractPolygons(tau){
+  var im = state.img;
+  if (!im || !im.natMask) return null;
+  var key = imgSerial + '|' + Math.round(tau * 64);
+  var hit = cfPolyCache.get(key);
+  if (hit) return hit;
+  var rawLoops = crackLoops(im.natMask, im.natW, im.natH);
+  var cands = [];
+  for (var i = 0; i < rawLoops.length; i++){
+    var ar = Math.abs(loopSignedArea(rawLoops[i]));
+    if (ar >= 4) cands.push({ loop: rawLoops[i], area: ar });
+  }
+  cands.sort(function(a, b){ return b.area - a.area; });
+  if (cands.length > 64) cands.length = 64;
+  if (!cands.length) return null;
+  function loopBBox(l){
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (var i2 = 0; i2 < l.length; i2++){
+      if (l[i2][0] < x0) x0 = l[i2][0]; if (l[i2][0] > x1) x1 = l[i2][0];
+      if (l[i2][1] < y0) y0 = l[i2][1]; if (l[i2][1] > y1) y1 = l[i2][1];
+    }
+    return [x0, y0, x1, y1];
+  }
+  function pointInLoop(l, px, py){
+    var inside = false;
+    for (var i2 = 0, j2 = l.length - 1; i2 < l.length; j2 = i2++){
+      var xi = l[i2][0], yi = l[i2][1], xj = l[j2][0], yj = l[j2][1];
+      if ((yi > py) !== (yj > py)){
+        var xint = xi + (py - yi) * (xj - xi) / (yj - yi);
+        if (px < xint) inside = !inside;
+      }
+    }
+    return inside;
+  }
+  var bboxes = cands.map(function(c){ return loopBBox(c.loop); });
+  var outers = [], holes = [], totalAnchors = 0;
+  for (i = 0; i < cands.length; i++){
+    var depth = 0;
+    var p0 = cands[i].loop[0];
+    for (var j = 0; j < cands.length; j++){
+      if (j === i || cands[j].area <= cands[i].area) continue;
+      var bb = bboxes[j];
+      if (p0[0] < bb[0] || p0[0] > bb[2] || p0[1] < bb[1] || p0[1] > bb[3]) continue;
+      if (pointInLoop(cands[j].loop, p0[0], p0[1])) depth++;
+    }
+    var f = cfFitPolygonLoop(cands[i].loop, tau);
+    totalAnchors += f.anchorCount;
+    if (depth % 2 === 0) outers.push(f.anchors); else holes.push(f.anchors);
+  }
+  if (!outers.length) return null;
+  var val = { outers: outers, holes: holes, totalAnchors: totalAnchors, tau: tau };
+  cfPolyCache.set(key, val);
+  if (cfPolyCache.size > 10){
+    var firstKey = cfPolyCache.keys().next().value;
+    if (firstKey !== key) cfPolyCache.delete(firstKey);
+  }
+  return val;
+}
+
+/* the polygon region's field on the processing grid:
+   scanline even-odd fill of all loops (field coords), exact
+   EDT depth, signed distance. Heights and the floor read
+   this field, so the mesh and its judge share one region. */
+function cfPolygonField(polysF){
+  var im = state.img, pw = im.pw, ph = im.ph;
+  var maskC = new Uint8Array(pw * ph);
+  var xs = [];
+  for (var gy = 0; gy < ph; gy++){
+    var ay = gy + 0.5;
+    xs.length = 0;
+    for (var li = 0; li < polysF.length; li++){
+      var lp = polysF[li], m = lp.length;
+      for (var sg = 0; sg < m; sg++){
+        var A = lp[sg], B = lp[(sg + 1) % m];
+        if ((A[1] <= ay && B[1] > ay) || (B[1] <= ay && A[1] > ay))
+          xs.push(A[0] + (ay - A[1]) * (B[0] - A[0]) / (B[1] - A[1]));
+      }
+    }
+    xs.sort(function(a, b){ return a - b; });
+    for (var gx = 0; gx < pw; gx++){
+      var ax = gx + 0.5, inside = 0;
+      for (var pp = 0; pp + 1 < xs.length; pp += 2)
+        if (xs[pp] <= ax && ax < xs[pp + 1]){ inside = 1; break; }
+      maskC[gy * pw + gx] = inside;
+    }
+  }
+  var inv = new Uint8Array(pw * ph);
+  for (var i = 0; i < pw * ph; i++) inv[i] = maskC[i] ? 0 : 1;
+  var eIn = edtExact(maskC, pw, ph), eOut = edtExact(inv, pw, ph);
+  var d2 = new Float32Array(pw * ph);
+  var maxDepth = 0;
+  for (i = 0; i < pw * ph; i++){
+    d2[i] = eOut[i] - eIn[i];
+    if (eIn[i] > maxDepth) maxDepth = eIn[i];
+  }
+  return { maskC: maskC, depth: eIn, maxDepth: maxDepth, d2: d2 };
+}
+
+function cfPolysToField(polys){
+  var im = state.img;
+  var sx = im.pw / im.natW, sy = im.ph / im.natH;
+  function conv(loop){
+    return loop.map(function(p){ return [p[0] * sx, p[1] * sy]; });
+  }
+  return { outers: polys.outers.map(conv), holes: polys.holes.map(conv),
+           all: polys.outers.concat(polys.holes).map(conv) };
+}
+/* ---- constrained Delaunay triangulation of the polygon ----
+   The one new component in v0.4.0. Incremental Bowyer–Watson
+   (the same insertion machinery the Dice planar path uses,
+   made stateful), then:
+   0. lattice seeding (v0.4.1) — after the boundary points, a
+      regular triangular lattice (orientation A: horizontal
+      rows, alternate rows offset by half a spacing) is
+      inserted over the region at spacing s ≈ 0.81·G (the
+      lab's ≈0.9·G, re-calibrated — see seedLattice), keeping
+      only points inside the region and at least 0.3·s from
+      every polygon segment. The lattice sets the interior
+      density; everything after it only conforms and patches;
+   1. constraint recovery — every polygon segment must exist
+      as a mesh edge; missing segments are recovered by edge
+      flips, and where no flip sequence exists the segment is
+      split at its midpoint and the halves recovered instead;
+   2. Ruppert-style refinement, PATCH ONLY since v0.4.1 — the
+      worst triangle (smallest angle below the 28° bar) has
+      its circumcenter inserted, unless the circumcenter
+      falls outside the region or encroaches a boundary
+      segment's diametral circle, in which case that segment
+      is split instead. There is NO max-area driver any more:
+      the lattice sets the density, so refinement only
+      patches triangles that fail the angle bar. Triangles
+      that cannot be improved (frozen: sharp input corners,
+      blocked centers) are left and REPORTED in the stats,
+      never hidden;
+   3. the lab's chord-split repair — an interior edge joining
+      two rim vertices is split at its midpoint and re-fanned,
+      which cannot create a new rim–rim chord, so it
+      terminates with the sheets meeting only at the rim.
+   Returns null when the boundary itself cannot be inserted,
+   and reports constraintMissing > 0 so the caller can refuse
+   the build rather than ship a wrong silhouette. */
+function cfTriangulate(loopsF, Gf, fast){
+  var scaleF = cfFieldScale();
+  var i, j;
+  /* ---- boundary points (math coords: x = field x, y = -field y) ---- */
+  var mergeD = Math.min(Gf / 6, 3 * scaleF);
+  var loopRes = [];
+  for (var li = 0; li < loopsF.length; li++){
+    var loop = loopsF[li];
+    var kept = [];
+    for (i = 0; i < loop.length; i++){
+      var p = loop[i];
+      if (!kept.length || Math.hypot(p[0] - kept[kept.length - 1][0], p[1] - kept[kept.length - 1][1]) >= mergeD)
+        kept.push(p);
+    }
+    if (kept.length > 2 && Math.hypot(kept[0][0] - kept[kept.length - 1][0], kept[0][1] - kept[kept.length - 1][1]) < mergeD)
+      kept.pop();
+    if (kept.length < 3) continue;
+    var res = [];
+    for (i = 0; i < kept.length; i++){
+      var A = kept[i], B = kept[(i + 1) % kept.length];
+      res.push(A);
+      var L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      var mSeg = L > Gf ? Math.ceil(L / Gf) : 1;
+      for (j = 1; j < mSeg; j++) res.push([A[0] + (B[0] - A[0]) * (j / mSeg), A[1] + (B[1] - A[1]) * (j / mSeg)]);
+    }
+    loopRes.push(res.map(function(p){ return [p[0], -p[1]]; }));
+  }
+  /* flatten with a global dedupe: two loops (or one loop at a
+     saddle) can pass through the SAME point — inserting it
+     twice would leave a zero-length segment no triangle can
+     ever carry, stuck unrecoverable. Shared points become
+     one vertex. */
+  var bpts = [], segs = [];
+  var ptIds = new Map();
+  function bptId(p){
+    var k = Math.round(p[0] * 1e6) + '_' + Math.round(p[1] * 1e6);
+    var got = ptIds.get(k);
+    if (got !== undefined) return got;
+    var id = bpts.length;
+    ptIds.set(k, id);
+    bpts.push(p);
+    return id;
+  }
+  loopRes.forEach(function(rp){
+    var idxs = rp.map(bptId);
+    for (var i2 = 0; i2 < idxs.length; i2++){
+      var a = idxs[i2], b = idxs[(i2 + 1) % idxs.length];
+      if (a !== b) segs.push([a, b]);
+    }
+  });
+  if (bpts.length < 3 || !segs.length) return null;
+  /* segment preprocessing: a constraint set with T-junctions
+     (a boundary point lying ON another segment) or proper
+     segment–segment crossings (a simplification chord cutting
+     across a tight concavity) can never be fully recovered by
+     flips — the crossing point must be a vertex first. Split
+     until neither case remains; each split strictly reduces
+     the remaining cases, and identical segments are deduped
+     at the end. */
+  var nCrossSplits = 0;
+  (function preprocessSegs(){
+    function orient(ax, ay, bx, by, cx2, cy2){ return (bx - ax) * (cy2 - ay) - (by - ay) * (cx2 - ax); }
+    function splitSeg(si, pi){
+      var a = segs[si][0], b = segs[si][1];
+      if (pi === a || pi === b) return;
+      segs[si] = [a, pi];
+      segs.push([pi, b]);
+    }
+    function onSeg(si, pi){
+      var A = bpts[segs[si][0]], B = bpts[segs[si][1]], P = bpts[pi];
+      var abx = B[0] - A[0], aby = B[1] - A[1], abl = Math.hypot(abx, aby);
+      if (abl < 1e-12) return false;
+      if (Math.abs(orient(A[0], A[1], B[0], B[1], P[0], P[1])) / abl > 1e-7 * Math.max(1, abl)) return false;
+      var dt = (P[0] - A[0]) * abx + (P[1] - A[1]) * aby;
+      return dt > 1e-9 && dt < abl * abl - 1e-9;
+    }
+    for (var iter = 0; iter < 80; iter++){
+      var changed = false;
+      for (var si = 0; si < segs.length && !changed; si++){
+        for (var pi = 0; pi < bpts.length; pi++){
+          if (pi === segs[si][0] || pi === segs[si][1]) continue;
+          if (onSeg(si, pi)){ splitSeg(si, pi); changed = true; break; }
+        }
+      }
+      if (changed) continue;
+      for (var sj = 0; sj < segs.length && !changed; sj++){
+        for (var sk = sj + 1; sk < segs.length && !changed; sk++){
+          var a = segs[sj][0], b = segs[sj][1], c = segs[sk][0], d = segs[sk][1];
+          if (a === c || a === d || b === c || b === d) continue;
+          var A = bpts[a], B = bpts[b], C = bpts[c], D = bpts[d];
+          var d1 = orient(C[0], C[1], D[0], D[1], A[0], A[1]), d2 = orient(C[0], C[1], D[0], D[1], B[0], B[1]);
+          var d3 = orient(A[0], A[1], B[0], B[1], C[0], C[1]), d4 = orient(A[0], A[1], B[0], B[1], D[0], D[1]);
+          if (!(((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)))) continue;
+          var den = (B[0] - A[0]) * (D[1] - C[1]) - (B[1] - A[1]) * (D[0] - C[0]);
+          if (Math.abs(den) < 1e-15) continue;
+          var t = ((C[0] - A[0]) * (D[1] - C[1]) - (C[1] - A[1]) * (D[0] - C[0])) / den;
+          var pid = bptId([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]);
+          splitSeg(sj, pid);
+          for (var sm = 0; sm < segs.length; sm++){
+            if ((segs[sm][0] === c && segs[sm][1] === d) || (segs[sm][0] === d && segs[sm][1] === c)){ splitSeg(sm, pid); break; }
+          }
+          nCrossSplits++;
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+    var seen = new Set(), out = [];
+    for (var si2 = 0; si2 < segs.length; si2++){
+      var k2 = Math.min(segs[si2][0], segs[si2][1]) + '_' + Math.max(segs[si2][0], segs[si2][1]);
+      if (seen.has(k2)) continue;
+      seen.add(k2); out.push(segs[si2]);
+    }
+    segs = out;
+  })();
+  var nBoundary = bpts.length;
+  segs = segs.map(function(sg){ return [sg[0] + 3, sg[1] + 3]; });
+
+  /* ---- region test (even-odd over all loops) ----
+     CRITICAL: the test runs over the RESAMPLED loops — the
+     exact polygon being triangulated — not the raw loops.
+     The merge step drops points up to mergeD apart (a
+     0.24 px jog at a groove wall, say), so the raw and
+     merged boundaries disagree by a sub-pixel sliver; a
+     boundary-hugging triangle whose centroid lands in that
+     sliver tests "outside" against the raw polygon while
+     being a legitimate face of the triangulated one, and
+     removing it tears the constraint edge it carried.
+     Against the resampled polygon the centroid test is
+     exact: with every constraint an edge, each triangle is
+     a face of the planar subdivision, wholly in or out. */
+  var loopResF = loopRes.map(function(rp){
+    return rp.map(function(p){ return [p[0], -p[1]]; });
+  });
+  function inRegion(x, yMath){
+    var fx = x, fy = -yMath, inside = false;
+    for (var li2 = 0; li2 < loopResF.length; li2++){
+      var lp = loopResF[li2], m = lp.length;
+      for (var sg = 0; sg < m; sg++){
+        var A = lp[sg], B = lp[(sg + 1) % m];
+        if ((A[1] > fy) !== (B[1] > fy)){
+          var xint = A[0] + (fy - A[1]) * (B[0] - A[0]) / (B[1] - A[1]);
+          if (fx < xint) inside = !inside;
+        }
+      }
+    }
+    return inside;
+  }
+
+  /* ---- growable Bowyer–Watson state ---- */
+  var minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+  for (i = 0; i < bpts.length; i++){
+    if (bpts[i][0] < minx) minx = bpts[i][0]; if (bpts[i][0] > maxx) maxx = bpts[i][0];
+    if (bpts[i][1] < miny) miny = bpts[i][1]; if (bpts[i][1] > maxy) maxy = bpts[i][1];
+  }
+  var R = Math.max(maxx - minx, maxy - miny, 1) * 12 + 12;
+  var mx = (minx + maxx) / 2, my = (miny + maxy) / 2;
+  var pts = [
+    { x: mx - 2 * R, y: my - R, rim: false, sup: true },
+    { x: mx + 2 * R, y: my - R, rim: false, sup: true },
+    { x: mx, y: my + 2 * R, rim: false, sup: true }
+  ];
+  var tris = [[0, 1, 2]], alive = [true];
+  var edgeTris = new Map();
+  var STRIDE = 4194304;
+  function ekey(a, b){ return a < b ? a * STRIDE + b : b * STRIDE + a; }
+  function reg(ti){
+    var t = tris[ti];
+    for (var e = 0; e < 3; e++){
+      var key = ekey(t[e], t[(e + 1) % 3]);
+      var st = edgeTris.get(key);
+      if (!st){ st = new Set(); edgeTris.set(key, st); }
+      st.add(ti);
+    }
+  }
+  function unreg(ti){
+    var t = tris[ti];
+    for (var e = 0; e < 3; e++){
+      var key = ekey(t[e], t[(e + 1) % 3]);
+      var st = edgeTris.get(key);
+      if (st){ st.delete(ti); if (!st.size) edgeTris.delete(key); }
+    }
+  }
+  function killTri(ti){ if (alive[ti]){ unreg(ti); alive[ti] = false; } }
+  function pushTriCCW(a, b, c){
+    var cr = (pts[b].x - pts[a].x) * (pts[c].y - pts[a].y) - (pts[b].y - pts[a].y) * (pts[c].x - pts[a].x);
+    if (Math.abs(cr) < 1e-15) return -1;
+    if (cr < 0){ var tmp = b; b = c; c = tmp; }
+    var ti = tris.length;
+    tris.push([a, b, c]); alive.push(true); reg(ti);
+    return ti;
+  }
+  function neighborAcross(ti, a, b){
+    var st = edgeTris.get(ekey(a, b));
+    if (!st) return -1;
+    var out = -1;
+    st.forEach(function(o){ if (o !== ti && alive[o]) out = o; });
+    return out;
+  }
+  function crossE(t, e, px, py){
+    var A = pts[t[e]], B = pts[t[(e + 1) % 3]];
+    return (B.x - A.x) * (py - A.y) - (B.y - A.y) * (px - A.x);
+  }
+  function triContains(ti, px, py){
+    var t = tris[ti];
+    for (var e = 0; e < 3; e++) if (crossE(t, e, px, py) < -1e-12) return false;
+    return true;
+  }
+  function incircleT(t, px, py){
+    var A = pts[t[0]], B = pts[t[1]], C = pts[t[2]];
+    var ax = A.x - px, ay = A.y - py, bx = B.x - px, by = B.y - py, cx2 = C.x - px, cy2 = C.y - py;
+    return (ax * ax + ay * ay) * (bx * cy2 - by * cx2)
+         - (bx * bx + by * by) * (ax * cy2 - ay * cx2)
+         + (cx2 * cx2 + cy2 * cy2) * (ax * by - ay * bx);
+  }
+  var seed = 0;
+  function addPoint(x, y, rimFlag){
+    /* coincident-point guard (post-boundary insertions
+       only — the boundary phase must land points in bpts
+       order for the +3 segment mapping): a point within
+       float noise of an existing vertex IS that vertex;
+       inserting a near-duplicate corrupts every fan and
+       segment around it (micro-segments no triangle can
+       carry). nearPt is declared below; function
+       declarations hoist within this scope. */
+    if (pts.length >= 3 + nBoundary){
+      var coinc = nearPt(x, y, 1e-6);
+      if (coinc >= 3) return coinc;
+    }
+    var pi = pts.length;
+    pts.push({ x: x, y: y, rim: !!rimFlag, sup: false });
+    var t = seed, found = -1, guard = 0;
+    while (guard++ < 200000){
+      if (t < 0 || !alive[t]) break;
+      var tr = tris[t], outE = -1;
+      for (var e2 = 0; e2 < 3; e2++) if (crossE(tr, e2, x, y) < -1e-12){ outE = e2; break; }
+      if (outE < 0){ found = t; break; }
+      var nb = neighborAcross(t, tr[outE], tr[(outE + 1) % 3]);
+      if (nb < 0) break;
+      t = nb;
+    }
+    if (found < 0){
+      for (var lt = 0; lt < tris.length; lt++)
+        if (alive[lt] && triContains(lt, x, y)){ found = lt; break; }
+    }
+    if (found < 0){ pts.pop(); return -1; }
+    var cavity = new Set([found]);
+    var stack = [found];
+    while (stack.length){
+      var ct = stack.pop(), ctr = tris[ct];
+      for (var e3 = 0; e3 < 3; e3++){
+        var nb2 = neighborAcross(ct, ctr[e3], ctr[(e3 + 1) % 3]);
+        if (nb2 < 0 || cavity.has(nb2)) continue;
+        if (incircleT(tris[nb2], x, y) > 0){ cavity.add(nb2); stack.push(nb2); }
+      }
+    }
+    var bedges = [];
+    cavity.forEach(function(ct2){
+      var ctr2 = tris[ct2];
+      for (var e4 = 0; e4 < 3; e4++){
+        var nb3 = neighborAcross(ct2, ctr2[e4], ctr2[(e4 + 1) % 3]);
+        if (nb3 < 0 || !cavity.has(nb3)) bedges.push([ctr2[e4], ctr2[(e4 + 1) % 3]]);
+      }
+    });
+    /* Atomicity + the sliver rule: the cavity is killed ONLY
+       if at least one fan triangle can actually be built —
+       killing first and failing later leaves a hole no flip
+       can repair (a hole has no crossed edges, so recovery
+       reports "nothing to flip" for the very segment whose
+       triangles died). Fan triangles are skipped only when
+       the point is essentially ON the boundary edge
+       (crx ~ 0); a merely skinny fan (crx > 1e-12) is still
+       created — it is topologically necessary (it may be a
+       constraint segment's only cover on that side) and the
+       quality census ignores sub-1e-9-area faces. */
+    var validFans = 0;
+    for (var bi = 0; bi < bedges.length; bi++){
+      var ba0 = bedges[bi][0], bb0 = bedges[bi][1];
+      var crx0 = (pts[bb0].x - pts[ba0].x) * (y - pts[ba0].y) - (pts[bb0].y - pts[ba0].y) * (x - pts[ba0].x);
+      if (crx0 > 1e-12) validFans++;
+    }
+    if (!validFans){ pts.pop(); return -1; }
+    cavity.forEach(function(ct3){ killTri(ct3); });
+    var firstNew = -1;
+    for (var bi2 = 0; bi2 < bedges.length; bi2++){
+      var ba = bedges[bi2][0], bb = bedges[bi2][1];
+      var crx = (pts[bb].x - pts[ba].x) * (y - pts[ba].y) - (pts[bb].y - pts[ba].y) * (x - pts[ba].x);
+      if (crx <= 1e-12) continue;
+      var nt = pushTriCCW(ba, bb, pi);
+      if (nt >= 0 && firstNew < 0) firstNew = nt;
+    }
+    if (firstNew < 0){ pts.pop(); return -1; }
+    seed = firstNew;
+    return pi;
+  }
+  /* proximity hash (too-close checks during refinement) */
+  var cell = Math.max(0.25, Gf * 0.5);
+  var prox = new Map();
+  function proxAdd(idx){
+    var k = Math.floor(pts[idx].x / cell) + '_' + Math.floor(pts[idx].y / cell);
+    var l = prox.get(k);
+    if (!l){ l = []; prox.set(k, l); }
+    l.push(idx);
+  }
+  function nearPt(x, y, d){
+    var gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+    var rr = Math.max(1, Math.ceil(d / cell));
+    for (var oy = -rr; oy <= rr; oy++) for (var ox = -rr; ox <= rr; ox++){
+      var l = prox.get((gx + ox) + '_' + (gy + oy));
+      if (!l) continue;
+      for (var i2 = 0; i2 < l.length; i2++){
+        var dx = pts[l[i2]].x - x, dy = pts[l[i2]].y - y;
+        if (dx * dx + dy * dy < d * d) return l[i2];
+      }
+    }
+    return -1;
+  }
+
+  /* insert the boundary */
+  for (i = 0; i < bpts.length; i++){
+    var npi = addPoint(bpts[i][0], bpts[i][1], true);
+    if (npi < 0) return null;
+    proxAdd(npi);
+  }
+
+  /* ---- lattice seeding (v0.4.1) ----
+     The interior's density comes from here now, not from
+     refinement: a regular triangular lattice, orientation A
+     (rows horizontal, alternate rows offset by half a
+     spacing), spacing s = k·Gf. The lab's calibration
+     (REPORT3) suggested s ≈ 0.9·G against ITS baseline
+     (Shewchuk, area-driven), itself rising with G (0.85·G
+     at G=22 to 1.0·G at G=90); the shipped JS refinement
+     was denser than that baseline at fine G — its count
+     came from angle-refinement cascades, not the area
+     cap — and emptier in the coarse-to-mid range, where
+     its interior thinned out faster than area/s². So the
+     calibration was re-derived against the shipped v0.4.0
+     mapping itself, in the lab's form: k = 0.81 at G ≤ 22
+     (the sample's counts land within ±3% at the default
+     50% and at 100%), rising gently by +0.035 across
+     G = 22…55 to compensate the old build's mid-range
+     thinness. The coarse 1% end stays boundary-dominated
+     — the lattice is nominal there (a few dozen points)
+     and the count is set by rim combinatorics, as the lab
+     predicted. A point
+     is kept only inside the region AND at least 0.3·s away
+     from every polygon segment (outer and hole loops
+     alike): the exclusion margin is load-bearing — points
+     right up to the contour mint slivers whose repair
+     patches cost more regularity than the seeding buys
+     (lab, margin 0 at G=48: Steiner patches doubled, the
+     pure-lattice fraction collapsed, the irregular band
+     widened to 2.15·G). What remains irregular is the
+     conforming band between the outermost lattice row and
+     the contour, about one G wide, and that is where the
+     patch refinement below spends its insertions. */
+  var latticePts = 0;
+  (function seedLattice(){
+    var gArt = Gf / scaleF; // G in art px, the ladder's own unit
+    var k = 0.81 + 0.035 * Math.min(1, Math.max(0, (gArt - 22) / 33));
+    var s = k * Gf;
+    if (!(s > 0) || !loopRes.length) return;
+    var margin = 0.3 * s;
+    var rowH = s * Math.sqrt(3) / 2;
+    /* segment index: uniform hash over segment bboxes
+       expanded by the margin — a candidate only needs exact
+       distances against segments that can come within the
+       margin, and those are registered in its cell */
+    var segList = [];
+    for (var li = 0; li < loopRes.length; li++){
+      var rp = loopRes[li];
+      for (var si = 0; si < rp.length; si++){
+        var A = rp[si], B = rp[(si + 1) % rp.length];
+        segList.push([A[0], A[1], B[0], B[1]]);
+      }
+    }
+    if (!segList.length) return;
+    var grid = new Map();
+    for (var gi = 0; gi < segList.length; gi++){
+      var sg = segList[gi];
+      var gx0 = Math.floor((Math.min(sg[0], sg[2]) - margin) / s), gx1 = Math.floor((Math.max(sg[0], sg[2]) + margin) / s);
+      var gy0 = Math.floor((Math.min(sg[1], sg[3]) - margin) / s), gy1 = Math.floor((Math.max(sg[1], sg[3]) + margin) / s);
+      for (var gy2 = gy0; gy2 <= gy1; gy2++) for (var gx2 = gx0; gx2 <= gx1; gx2++){
+        var gk = gx2 + '_' + gy2, gl2 = grid.get(gk);
+        if (!gl2){ gl2 = []; grid.set(gk, gl2); }
+        gl2.push(gi);
+      }
+    }
+    function distToPolygon(x, y){
+      var l = grid.get(Math.floor(x / s) + '_' + Math.floor(y / s));
+      if (!l) return Infinity;
+      var best = Infinity;
+      for (var ii = 0; ii < l.length; ii++){
+        var sg2 = segList[l[ii]];
+        var abx = sg2[2] - sg2[0], aby = sg2[3] - sg2[1];
+        var abl2 = abx * abx + aby * aby;
+        var tt = abl2 > 0 ? ((x - sg2[0]) * abx + (y - sg2[1]) * aby) / abl2 : 0;
+        tt = tt < 0 ? 0 : (tt > 1 ? 1 : tt);
+        var dx = x - (sg2[0] + abx * tt), dy = y - (sg2[1] + aby * tt);
+        var d2 = dx * dx + dy * dy;
+        if (d2 < best) best = d2;
+      }
+      return Math.sqrt(best);
+    }
+    var row = 0;
+    for (var y = miny; y <= maxy; y += rowH, row++){
+      var xoff = (row % 2) ? s / 2 : 0;
+      for (var x = minx + xoff; x <= maxx; x += s){
+        if (!inRegion(x, y)) continue;
+        if (distToPolygon(x, y) < margin) continue;
+        var id = addPoint(x, y, false);
+        if (id >= 0){ proxAdd(id); latticePts++; }
+      }
+    }
+  })();
+
+  function removeOutside(){
+    for (var ti = 0; ti < tris.length; ti++){
+      if (!alive[ti]) continue;
+      var t = tris[ti];
+      if (t[0] < 3 || t[1] < 3 || t[2] < 3){ killTri(ti); continue; }
+      var ccx = (pts[t[0]].x + pts[t[1]].x + pts[t[2]].x) / 3;
+      var ccy = (pts[t[0]].y + pts[t[1]].y + pts[t[2]].y) / 3;
+      if (!inRegion(ccx, ccy)) killTri(ti);
+    }
+  }
+  /* Outside triangles are NOT removed yet: constraint
+     recovery needs the full hull mesh. A segment crossing a
+     groove mouth is crossed by edges living in the channel's
+     outside triangles, and a thin spike's own triangles can
+     have their centroid OUTSIDE the region while the spike
+     is narrower than the triangle — removing by centroid
+     before recovery tears the fan around exactly the
+     boundary points that most need their constraints.
+     Removal happens after recovery (below), when every
+     constraint is a mesh edge, each triangle is wholly in
+     or out, and the centroid test is exact. */
+
+  /* the live constraint set, kept current by every split —
+     flip recovery consults it so a recovered segment is
+     never flipped away again by a later recovery */
+  var segSetLive = new Set();
+  for (i = 0; i < segs.length; i++) segSetLive.add(ekey(segs[i][0], segs[i][1]));
+
+  /* ---- constraint recovery ---- */
+  function edgePresent(a, b){
+    var st = edgeTris.get(ekey(a, b));
+    if (!st) return false;
+    var ok = false;
+    st.forEach(function(ti){ if (alive[ti]) ok = true; });
+    return ok;
+  }
+  /* flip the diagonal of the quad around edge (a, b);
+     returns the new diagonal [o1, o2] or null. A live
+     constraint segment is never flipped away — that is what
+     lets two segments' recoveries oscillate forever. */
+  function flipEdgeDiag(a, b){
+    if (segSetLive.has(ekey(a, b))) return null;
+    var st = edgeTris.get(ekey(a, b));
+    if (!st) return null;
+    var pair = [];
+    st.forEach(function(ti){ if (alive[ti]) pair.push(ti); });
+    if (pair.length !== 2) return null;
+    var t1 = tris[pair[0]], t2 = tris[pair[1]];
+    function opp(t){
+      for (var e = 0; e < 3; e++) if (t[e] !== a && t[e] !== b) return t[e];
+      return -1;
+    }
+    var o1 = opp(t1), o2 = opp(t2);
+    if (o1 < 0 || o2 < 0 || o1 === o2) return null;
+    // quad must be strictly convex: the diagonals (a,b) and (o1,o2) cross properly
+    function orient(px, py, qx, qy, rx, ry){ return (qx - px) * (ry - py) - (qy - py) * (rx - px); }
+    var A = pts[a], B = pts[b], O1 = pts[o1], O2 = pts[o2];
+    var d1 = orient(O1.x, O1.y, O2.x, O2.y, A.x, A.y), d2 = orient(O1.x, O1.y, O2.x, O2.y, B.x, B.y);
+    var d3 = orient(A.x, A.y, B.x, B.y, O1.x, O1.y), d4 = orient(A.x, A.y, B.x, B.y, O2.x, O2.y);
+    if (!((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))) return null;
+    if (!((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return null;
+    if (edgePresent(o1, o2)) return null;
+    // never trade two healthy triangles for a sliver: if
+    // either post-flip triangle would be near-degenerate,
+    // refuse BEFORE killing anything
+    var crF1 = (O2.x - O1.x) * (A.y - O1.y) - (O2.y - O1.y) * (A.x - O1.x);
+    var crF2 = (O1.x - O2.x) * (B.y - O2.y) - (O1.y - O2.y) * (B.x - O2.x);
+    if (Math.abs(crF1) < 1e-12 || Math.abs(crF2) < 1e-12) return null;
+    killTri(pair[0]); killTri(pair[1]);
+    pushTriCCW(o1, o2, a);
+    pushTriCCW(o2, o1, b);
+    return [o1, o2];
+  }
+  function vertexOnSegment(a, b){
+    var A = pts[a], B = pts[b];
+    var abx = B.x - A.x, aby = B.y - A.y;
+    var abl = Math.hypot(abx, aby);
+    if (abl < 1e-12) return -1;
+    for (var vi = 3; vi < pts.length; vi++){
+      if (vi === a || vi === b) continue;
+      var P = pts[vi];
+      var cr = Math.abs((P.x - A.x) * aby - (P.y - A.y) * abx) / abl;
+      if (cr > 1e-7 * Math.max(1, abl)) continue;
+      var dt = (P.x - A.x) * abx + (P.y - A.y) * aby;
+      var proj = dt / abl;
+      // meaningfully interior: a vertex within float noise
+      // of an endpoint is not ON the segment — splitting
+      // there would mint a micro-segment no triangle can
+      // carry (the ear-tip cascade)
+      if (proj > 1e-6 && proj < abl - 1e-6) return vi;
+    }
+    return -1;
+  }
+  function crossedEdges(a, b){
+    var out = [];
+    var A = pts[a], B = pts[b];
+    function orient(px, py, qx, qy, rx, ry){ return (qx - px) * (ry - py) - (qy - py) * (rx - px); }
+    edgeTris.forEach(function(st, key){
+      var u = Math.floor(key / STRIDE), v = key % STRIDE;
+      if (u === a || u === b || v === a || v === b) return;
+      var anyAlive = false;
+      st.forEach(function(ti){ if (alive[ti]) anyAlive = true; });
+      if (!anyAlive) return;
+      var U = pts[u], V = pts[v];
+      var d1 = orient(A.x, A.y, B.x, B.y, U.x, U.y), d2 = orient(A.x, A.y, B.x, B.y, V.x, V.y);
+      if (!((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))) return;
+      var d3 = orient(U.x, U.y, V.x, V.y, A.x, A.y), d4 = orient(U.x, U.y, V.x, V.y, B.x, B.y);
+      if (!((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return;
+      out.push([u, v]);
+    });
+    return out;
+  }
+  function splitSegPair(a, b, midIdx){
+    if (midIdx === a || midIdx === b) return false;
+    if (Math.hypot(pts[midIdx].x - pts[a].x, pts[midIdx].y - pts[a].y) < 1e-6) return false;
+    if (Math.hypot(pts[midIdx].x - pts[b].x, pts[midIdx].y - pts[b].y) < 1e-6) return false;
+    for (var si = 0; si < segs.length; si++){
+      if ((segs[si][0] === a && segs[si][1] === b) || (segs[si][0] === b && segs[si][1] === a)){
+        segs[si] = [a, midIdx];
+        segs.push([midIdx, b]);
+        segSetLive.delete(ekey(a, b));
+        segSetLive.add(ekey(a, midIdx));
+        segSetLive.add(ekey(midIdx, b));
+        return true;
+      }
+    }
+    return false;
+  }
+  function splitSegmentAtMid(si){
+    var a = segs[si][0], b = segs[si][1];
+    // a segment this short cannot be split meaningfully —
+    // and must never be split AT an endpoint (that mints
+    // the zero-length self-segment [a, a])
+    if (Math.hypot(pts[b].x - pts[a].x, pts[b].y - pts[a].y) < 0.05) return false;
+    var mxp = (pts[a].x + pts[b].x) / 2, myp = (pts[a].y + pts[b].y) / 2;
+    // an existing vertex already at the midpoint is reused —
+    // inserting a duplicate would corrupt the fan around it;
+    // an endpoint itself is NOT a valid reuse (see above)
+    for (var vi = 3; vi < pts.length; vi++){
+      if (vi === a || vi === b) continue;
+      if (Math.abs(pts[vi].x - mxp) < 1e-9 && Math.abs(pts[vi].y - myp) < 1e-9)
+        return splitSegPair(a, b, vi);
+    }
+    var pi = addPoint(mxp, myp, true);
+    if (pi < 0 || pi === a || pi === b) return false;
+    proxAdd(pi);
+    segs[si] = [a, pi];
+    segs.push([pi, b]);
+    segSetLive.delete(ekey(a, b));
+    segSetLive.add(ekey(a, pi));
+    segSetLive.add(ekey(pi, b));
+    return true;
+  }
+  /* recover one segment by GREEDY flips: each applied flip
+     must strictly reduce the number of edges the segment
+     crosses (tentative flips are measured and undone), so
+     the sequence cannot cycle — the failure mode of the
+     naive first-flippable-edge rule around the collinear,
+     cocircular point chains a resampled straight edge
+     produces. No progress -> the caller splits the segment. */
+  function recoverOne(a, b){
+    for (var iter = 0; iter < 200; iter++){
+      if (edgePresent(a, b)) return true;
+      var von = vertexOnSegment(a, b);
+      if (von >= 0) return splitSegPair(a, b, von);
+      var crossed = crossedEdges(a, b);
+      if (!crossed.length) return false;
+      var bestEdge = null, bestCount = crossed.length, applied = false;
+      for (var ci = 0; ci < crossed.length; ci++){
+        var ce = crossed[ci];
+        if (segSetLive.has(ekey(ce[0], ce[1]))) continue;
+        var diag = flipEdgeDiag(ce[0], ce[1]);
+        if (!diag) continue;
+        var cnt = edgePresent(a, b) ? 0 : crossedEdges(a, b).length;
+        var undone = flipEdgeDiag(diag[0], diag[1]); // undo the tentative flip
+        if (!undone){
+          // the tentative flip could not be undone — it
+          // created the target edge itself, or another
+          // constraint's edge: it stays applied, which is
+          // progress by construction; re-evaluate from the top
+          applied = true;
+          break;
+        }
+        if (cnt < bestCount){ bestCount = cnt; bestEdge = ce; }
+      }
+      if (applied) continue;
+      if (!bestEdge) return false;
+      if (!flipEdgeDiag(bestEdge[0], bestEdge[1])) return false;
+    }
+    return edgePresent(a, b);
+  }
+  function recoverConstraints(){
+    /* a segment that can neither be flipped in nor split
+       is marked dead FOR THIS CALL and skipped — returning
+       early on it would starve every later segment in every
+       later call (the scan restarts at index 0 each time).
+       The final census still counts it honestly. */
+    var dead = new Set();
+    for (var pass = 0; pass < 4000; pass++){
+      var missing = -1;
+      for (var si = 0; si < segs.length; si++){
+        if (dead.has(si)) continue;
+        if (!edgePresent(segs[si][0], segs[si][1])){ missing = si; break; }
+      }
+      if (missing < 0) return true;
+      if (!recoverOne(segs[missing][0], segs[missing][1]) && !splitSegmentAtMid(missing))
+        dead.add(missing);
+    }
+    return false;
+  }
+  var recovered = recoverConstraints();
+  removeOutside(); // exact now: constraints are all edges (see note above)
+
+  /* ---- Ruppert-style refinement — PATCH ONLY (v0.4.1) ----
+     The angle bar is the only driver left: a triangle is
+     patched when its smallest angle fails 28°, wherever it
+     sits (in practice the rim band, where the lattice cannot
+     conform to the contour). The v0.4.0 max-area driver
+     (0.433·G²) is GONE — it existed to make refinement set
+     the interior density, and that is the lattice's job now;
+     a large triangle that passes the angle bar is the
+     lattice's own size and stays. */
+  var MINANG = 28 * Math.PI / 180;
+  var frozen = new Set();
+  function triGeom(t){
+    var A = pts[t[0]], B = pts[t[1]], C = pts[t[2]];
+    var area2 = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x);
+    var area = Math.abs(area2) / 2;
+    if (area < 1e-9) return null; // sub-1e-9 px² faces are float-noise slivers: invisible, and excluded from output + stats
+    var la = Math.hypot(C.x - B.x, C.y - B.y);
+    var lb = Math.hypot(A.x - C.x, A.y - C.y);
+    var lc = Math.hypot(B.x - A.x, B.y - A.y);
+    var sShort = Math.min(la, lb, lc);
+    var sinMin = sShort === la ? (2 * area) / (lb * lc) : (sShort === lb ? (2 * area) / (la * lc) : (2 * area) / (la * lb));
+    var minAng = Math.asin(Math.max(0, Math.min(1, sinMin)));
+    var D = 2 * (A.x * (B.y - C.y) + B.x * (C.y - A.y) + C.x * (A.y - B.y));
+    var cc = null;
+    if (Math.abs(D) > 1e-12){
+      var a2 = A.x * A.x + A.y * A.y, b2 = B.x * B.x + B.y * B.y, c2 = C.x * C.x + C.y * C.y;
+      cc = { x: (a2 * (B.y - C.y) + b2 * (C.y - A.y) + c2 * (A.y - B.y)) / D,
+             y: (a2 * (C.x - B.x) + b2 * (A.x - C.x) + c2 * (B.x - A.x)) / D };
+    }
+    var longE = la >= lb && la >= lc ? [t[1], t[2]] : (lb >= lc ? [t[2], t[0]] : [t[0], t[1]]);
+    return { area: area, minAng: minAng, cc: cc, longE: longE };
+  }
+  function encroachedSeg(x, y){
+    for (var si = 0; si < segs.length; si++){
+      var A = pts[segs[si][0]], B = pts[segs[si][1]];
+      var mxp = (A.x + B.x) / 2, myp = (A.y + B.y) / 2;
+      var r2 = ((A.x - B.x) * (A.x - B.x) + (A.y - B.y) * (A.y - B.y)) / 4;
+      var d2 = (x - mxp) * (x - mxp) + (y - myp) * (y - myp);
+      if (d2 < r2 * 0.999) return si;
+    }
+    return -1;
+  }
+  var refineIters = 0, refineInserted = 0;
+  var MAXPTS = 60000;
+  function refinePass(budget){
+    frozen.clear(); // retry yesterday's stubborn triangles against today's neighbourhood
+    var iters = 0;
+    while (iters++ < budget && pts.length < MAXPTS){
+      refineIters++;
+    recoverConstraints();
+    var worst = null, worstAng = Infinity, worstSig = null;
+    for (var ti2 = 0; ti2 < tris.length; ti2++){
+      if (!alive[ti2]) continue;
+      var t = tris[ti2];
+      if (t[0] < 3 || t[1] < 3 || t[2] < 3) continue;
+      var g = triGeom(t);
+      if (!g) continue;
+      if (!(g.minAng < MINANG)) continue; // patch only: no area driver (v0.4.1)
+      var sig = [t[0], t[1], t[2]].sort(function(x, y){ return x - y; }).join('_');
+      if (frozen.has(sig)) continue;
+      if (g.minAng < worstAng){ worstAng = g.minAng; worst = { t: t, g: g, sig: sig }; }
+    }
+    if (!worst) break;
+    var cc = worst.g.cc;
+    var handled = false;
+    if (cc && inRegion(cc.x, cc.y)){
+      var enc = encroachedSeg(cc.x, cc.y);
+      if (enc >= 0){
+        if (splitSegmentAtMid(enc)) handled = true;
+      } else if (nearPt(cc.x, cc.y, Math.max(0.05, 0.3 * Math.hypot(cc.x - pts[worst.t[0]].x, cc.y - pts[worst.t[0]].y))) < 0){
+        // the too-close radius scales with THIS triangle's
+        // circumradius, not with G: a flat 0.28·G guard is
+        // right at fine granularity but at coarse G it
+        // forbids nearly every legitimate insertion and the
+        // mesh freezes full of slivers (measured: min angle
+        // 4° and AR p95 6.6 at G=90 with the flat rule, vs
+        // 25° / 2.43 with the circumradius rule)
+        var npi2 = addPoint(cc.x, cc.y, false);
+        if (npi2 >= 0){ proxAdd(npi2); refineInserted++; handled = true; }
+      }
+    }
+    if (!handled){
+      // circumcenter unusable: if the longest edge IS a
+      // constraint segment, split the segment itself (a free
+      // midpoint insertion would destroy the segment and
+      // leave the constraint list stale); otherwise insert
+      // the edge midpoint as a free point when usable, else
+      // freeze the triangle
+      var didMid = false;
+      if (segSetLive.has(ekey(worst.g.longE[0], worst.g.longE[1]))){
+        for (var lsi = 0; lsi < segs.length; lsi++){
+          if ((segs[lsi][0] === worst.g.longE[0] && segs[lsi][1] === worst.g.longE[1]) ||
+              (segs[lsi][0] === worst.g.longE[1] && segs[lsi][1] === worst.g.longE[0])){
+            if (splitSegmentAtMid(lsi)) didMid = true;
+            break;
+          }
+        }
+      } else {
+        var eA = pts[worst.g.longE[0]], eB = pts[worst.g.longE[1]];
+        var mxx = (eA.x + eB.x) / 2, myy = (eA.y + eB.y) / 2;
+        if (inRegion(mxx, myy) && nearPt(mxx, myy, Math.max(0.05, 0.15 * Math.hypot(eA.x - eB.x, eA.y - eB.y))) < 0){
+          var npi3 = addPoint(mxx, myy, false);
+          if (npi3 >= 0){ proxAdd(npi3); refineInserted++; didMid = true; }
+        }
+      }
+      if (!didMid) frozen.add(worst.sig);
+    }
+    }
+  }
+  refinePass(fast ? 2500 : 9000);
+  recoverConstraints();
+  removeOutside();
+
+  /* ---- chord-split repair (rim–rim interior edges) ---- */
+  var chordSplits = 0;
+  var chordSkip = new Set();
+  function chordRepair(){
+  for (var guard2 = 0; guard2 < 20000; guard2++){
+    var segSet = new Set();
+    for (i = 0; i < segs.length; i++) segSet.add(ekey(segs[i][0], segs[i][1]));
+    var adj = new Map();
+    for (var tj = 0; tj < tris.length; tj++){
+      if (!alive[tj]) continue;
+      var tt = tris[tj];
+      var eds = [[tt[0], tt[1], tt[2]], [tt[1], tt[2], tt[0]], [tt[2], tt[0], tt[1]]];
+      for (var ei = 0; ei < 3; ei++){
+        var kk = ekey(eds[ei][0], eds[ei][1]);
+        var lst = adj.get(kk);
+        if (!lst){ lst = []; adj.set(kk, lst); }
+        lst.push([tj, eds[ei][2], eds[ei][0], eds[ei][1]]);
+      }
+    }
+    var chord = null;
+    adj.forEach(function(lst, kk){
+      if (chord || lst.length !== 2 || segSet.has(kk) || chordSkip.has(kk)) return;
+      var a = Math.floor(kk / STRIDE), b = kk % STRIDE;
+      if (a >= 3 && b >= 3 && pts[a].rim && pts[b].rim) chord = { a: a, b: b, lst: lst };
+    });
+    if (!chord) break;
+    // pre-check the re-fan BEFORE killing anything: if an
+    // opposite vertex lies on the chord line, a fan triangle
+    // would be a sliver — leave this chord unsplit (marked,
+    // so the loop moves on) rather than tear a hole
+    var midX = (pts[chord.a].x + pts[chord.b].x) / 2, midY = (pts[chord.a].y + pts[chord.b].y) / 2;
+    var fanBad = false;
+    for (var li4 = 0; li4 < chord.lst.length && !fanBad; li4++){
+      var rec4 = chord.lst[li4];
+      var O4 = pts[rec4[1]], U4 = pts[rec4[2]], V4 = pts[rec4[3]];
+      var cr41 = (midX - U4.x) * (O4.y - U4.y) - (midY - U4.y) * (O4.x - U4.x);
+      var cr42 = (V4.x - midX) * (O4.y - midY) - (V4.y - midY) * (O4.x - midX);
+      if (Math.abs(cr41) < 1e-12 || Math.abs(cr42) < 1e-12) fanBad = true;
+    }
+    if (fanBad){ chordSkip.add(ekey(chord.a, chord.b)); continue; }
+    var midIdx = pts.length;
+    pts.push({ x: midX, y: midY, rim: false, sup: false });
+    proxAdd(midIdx);
+    var dropSet = new Set();
+    var news = [];
+    for (var li3 = 0; li3 < chord.lst.length; li3++){
+      var rec = chord.lst[li3];
+      dropSet.add(rec[0]);
+      news.push([rec[2], midIdx, rec[1]]);
+      news.push([midIdx, rec[3], rec[1]]);
+    }
+    dropSet.forEach(function(tj2){ killTri(tj2); });
+    for (var ni = 0; ni < news.length; ni++) pushTriCCW(news[ni][0], news[ni][1], news[ni][2]);
+    chordSplits++;
+  }
+  }
+  chordRepair();
+  /* second round: the chord re-fans mint fresh skinny
+     triangles along the rim — refine once more with the
+     chord midpoints in place as anchors, then repair any
+     chords the new points created. Floor-check (fast)
+     builds skip this round: coverage and vertex rows are
+     already decided by the first pass, and an exploratory
+     build at a too-fine G must stay cheap. */
+  if (!fast) refinePass(4000);
+  recoverConstraints();
+  removeOutside();
+  chordRepair();
+
+  /* ---- final census + quality stats ---- */
+  var missingFinal = 0, missingInfo = null;
+  for (i = 0; i < segs.length; i++){
+    if (!edgePresent(segs[i][0], segs[i][1])){
+      missingFinal++;
+      if (!missingInfo) missingInfo = [Math.round(pts[segs[i][0]].x * 100) / 100, Math.round(pts[segs[i][0]].y * 100) / 100,
+                                       Math.round(pts[segs[i][1]].x * 100) / 100, Math.round(pts[segs[i][1]].y * 100) / 100];
+    }
+  }
+  var remap = new Int32Array(pts.length).fill(-1);
+  var outPts = [];
+  for (i = 3; i < pts.length; i++){
+    remap[i] = outPts.length;
+    outPts.push({ x: pts[i].x, y: -pts[i].y, rim: pts[i].rim });
+  }
+  var outTris = [];
+  var ars = [];
+  var minAngAll = Infinity;
+  for (var tf = 0; tf < tris.length; tf++){
+    if (!alive[tf]) continue;
+    var t3 = tris[tf];
+    if (t3[0] < 3 || t3[1] < 3 || t3[2] < 3) continue;
+    var g3 = triGeom(t3);
+    if (!g3) continue;
+    outTris.push([remap[t3[0]], remap[t3[1]], remap[t3[2]]]);
+    var A3 = pts[t3[0]], B3 = pts[t3[1]], C3 = pts[t3[2]];
+    var l1 = Math.hypot(B3.x - A3.x, B3.y - A3.y), l2 = Math.hypot(C3.x - B3.x, C3.y - B3.y), l3 = Math.hypot(A3.x - C3.x, A3.y - C3.y);
+    var Lm = Math.max(l1, l2, l3);
+    ars.push(g3.area > 1e-14 ? (Math.sqrt(3) * Lm * Lm) / (4 * g3.area) : 1e9);
+    if (g3.minAng < minAngAll) minAngAll = g3.minAng;
+  }
+  ars.sort(function(a, b){ return a - b; });
+  var arOver5 = 0;
+  for (i = 0; i < ars.length; i++) if (ars[i] > 5) arOver5++;
+  var stats = {
+    recovered: recovered, constraintMissing: missingFinal, missingInfo: missingInfo,
+    crossSplits: nCrossSplits,
+    boundaryPts: nBoundary, latticePts: latticePts, steinerPts: pts.length - 3 - nBoundary,
+    refineIters: refineIters, refineInserted: refineInserted,
+    frozenTris: frozen.size, chordSplits: chordSplits,
+    minAngleDeg: Math.round(minAngAll * 180 / Math.PI * 10) / 10,
+    aspectMedian: ars.length ? ars[ars.length >> 1] : null,
+    aspectP95: ars.length ? ars[Math.min(ars.length - 1, Math.floor(ars.length * 0.95))] : null,
+    aspectMax: ars.length ? ars[ars.length - 1] : null,
+    arOver5: arOver5
+  };
+  if (!outTris.length) return null;
+  return { pts: outPts, tris: outTris, stats: stats };
+}
+/* ---- contour-first geometry at granularity G (art px) ----
+   Polygon (τ = G/4) -> polygon field -> constrained Delaunay
+   -> front/back sheets sharing the rim, heights from the
+   existing profile laws over the polygon field. The chart
+   assembly mirrors the implicit build's (territory
+   classification in the flat field, one vertex copy per
+   chart, band seam representatives), so paint, back modes,
+   clay, bones and the two-texture display ride on the new
+   mesh unchanged. `light` skips the chart assembly (the
+   floor's silhouette checks only need positions). */
+function contourFirstGeometry(G, light){
+  var t0 = performance.now();
+  var im = state.img;
+  if (!im || !im.natMask) return null;
+  PROF.puff = parseFloat($('puff').value);
+  PROF.thick = parseFloat($('thick').value);
+  PROF.round = parseFloat($('round').value);
+  PROF.sphere = parseFloat($('sphere').value);
+  PROF.roundExp = roundnessExp();
+  var tau = G / 4;
+  var polys = cfExtractPolygons(tau);
+  if (!polys || !polys.outers.length){ window.__cfFail = 'extract'; return null; }
+  var tExtract = performance.now();
+  var pf = cfPolysToField(polys);
+  var field = cfPolygonField(pf.all);
+  if (field.maxDepth <= 0){ window.__cfFail = 'field'; return null; }
+  var scaleF = cfFieldScale();
+  var Gf = G * scaleF;
+  var tri = cfTriangulate(pf.all, Gf, !!light);
+  if (!tri){ window.__cfFail = 'triangulate'; return null; }
+  var tCdt = performance.now();
+  if (tri.stats.constraintMissing > 0){ window.__cfFail = 'constraintMissing:' + tri.stats.constraintMissing + ' seg=' + JSON.stringify(tri.stats.missingInfo) + ' rec=' + tri.stats.recovered + ' cross=' + tri.stats.crossSplits; return null; } // refuse a wrong silhouette
+  var pw = im.pw, ph = im.ph;
+  var bw = im.maxX - im.minX + 1, bh = im.maxY - im.minY + 1;
+  var s = 2 / bh;
+  var cx = (im.minX + im.maxX) / 2, cy = (im.minY + im.maxY) / 2;
+  var dMaxModel = field.maxDepth * s;
+  var bMode = state.backMode;
+  var bRep = parseFloat($('backRepeat').value);
+  function bilin(arr, x, y){
+    x = Math.max(0, Math.min(pw - 1.001, x));
+    y = Math.max(0, Math.min(ph - 1.001, y));
+    var x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i00 = y0 * pw + x0;
+    return (arr[i00] * (1 - fx) + arr[i00 + 1] * fx) * (1 - fy)
+         + (arr[i00 + pw] * (1 - fx) + arr[i00 + pw + 1] * fx) * fy;
+  }
+  function d2At(x, y){
+    var sx = Math.max(0, Math.min(pw - 1.001, x));
+    var sy = Math.max(0, Math.min(ph - 1.001, y));
+    var v = bilin(field.d2, sx, sy);
+    var ox = x - sx, oy = y - sy;
+    if (ox !== 0 || oy !== 0) v += Math.sqrt(ox * ox + oy * oy);
+    return v;
+  }
+  function gradD2(x, y){
+    var e = 0.75;
+    return [d2At(x + e, y) - d2At(x - e, y), d2At(x, y + e) - d2At(x, y - e)];
+  }
+  /* heights: rim points sit on the polygon (hz = 0 exactly,
+     so the sheets close there); interior points sample the
+     polygon field's depth through the existing profile law */
+  var n2 = tri.pts.length;
+  var hzF = new Float32Array(n2), hzMax = 0;
+  for (var i = 0; i < n2; i++){
+    if (tri.pts[i].rim){ hzF[i] = 0; continue; }
+    var dv = bilin(field.depth, tri.pts[i].x, tri.pts[i].y);
+    var hv = dv > 0 ? profileZ(dv * s, dMaxModel) / s : 0;
+    hzF[i] = hv;
+    if (hv > hzMax) hzMax = hv;
+  }
+  /* sheets: rim vertices shared, interior vertices doubled */
+  var frontId = new Int32Array(n2), backId = new Int32Array(n2);
+  var pos = [];
+  for (i = 0; i < n2; i++){
+    var fx = tri.pts[i].x, fy = tri.pts[i].y;
+    if (tri.pts[i].rim){
+      frontId[i] = backId[i] = pos.length / 3;
+      pos.push((fx - cx) * s, (cy - fy) * s, 0);
+    } else {
+      frontId[i] = pos.length / 3;
+      pos.push((fx - cx) * s, (cy - fy) * s, hzF[i] * s);
+      backId[i] = pos.length / 3;
+      pos.push((fx - cx) * s, (cy - fy) * s, -hzF[i] * s);
+    }
+  }
+  var idx = [];
+  for (i = 0; i < tri.tris.length; i++){
+    var t3 = tri.tris[i];
+    idx.push(frontId[t3[0]], frontId[t3[1]], frontId[t3[2]]);
+    idx.push(backId[t3[2]], backId[t3[1]], backId[t3[0]]);
+  }
+  /* global orientation by signed volume */
+  var vol = 0;
+  for (var vt = 0; vt + 2 < idx.length; vt += 3){
+    var va = idx[vt] * 3, vb = idx[vt + 1] * 3, vc = idx[vt + 2] * 3;
+    vol += pos[va] * (pos[vb + 1] * pos[vc + 2] - pos[vb + 2] * pos[vc + 1])
+         - pos[va + 1] * (pos[vb] * pos[vc + 2] - pos[vb + 2] * pos[vc])
+         + pos[va + 2] * (pos[vb] * pos[vc + 1] - pos[vb + 1] * pos[vc]);
+  }
+  if (vol < 0){
+    for (var ft = 0; ft + 2 < idx.length; ft += 3){
+      var swp = idx[ft + 1]; idx[ft + 1] = idx[ft + 2]; idx[ft + 2] = swp;
+    }
+  }
+  var census = meshEdgeCensus(idx);
+  var baseStats = {
+    builder: 'contour-first',
+    G: G, tau: tau, contourAnchors: polys.totalAnchors,
+    contourVerts: tri.stats.boundaryPts, latticePts: tri.stats.latticePts, steinerPts: tri.stats.steinerPts,
+    chordSplits: tri.stats.chordSplits, constraintMissing: tri.stats.constraintMissing,
+    minAngleDeg: tri.stats.minAngleDeg,
+    aspectMedian2d: tri.stats.aspectMedian, aspectP95_2d: tri.stats.aspectP95,
+    nonManifold: census.nonManifold, boundaryEdges: census.boundary,
+    extractMs: Math.round(tExtract - t0), cdtMs: Math.round(tCdt - tExtract),
+    halfThickMax: hzMax * s
+  };
+  if (light){
+    /* the vertex-row test (the floor's clause (b)): for
+       every core component of the reference curve field,
+       the mesh must sample the part's spine — at least one
+       vertex at polygon-field depth >= half the component's
+       own max depth. A part triangulated rim-only (too
+       narrow for this G to place any interior vertex) has
+       max vertex depth 0 and fails, however well its
+       silhouette is covered: coverage alone cannot see a
+       part collapsing to a tent. */
+    var rowsPass = null, rowsDetail = null;
+    if (im.curveDepth && im.curveMaxDepth){
+      var ccRows = cfCoreComponents(im.curveDepth, im.curveMaxDepth);
+      var compMaxV = [];
+      for (var ci3 = 0; ci3 < ccRows.comps.length; ci3++) compMaxV.push(0);
+      for (var vi3 = 0; vi3 < n2; vi3++){
+        var px3 = Math.max(0, Math.min(pw - 1, Math.round(tri.pts[vi3].x)));
+        var py3 = Math.max(0, Math.min(ph - 1, Math.round(tri.pts[vi3].y)));
+        var cid3 = ccRows.compId[py3 * pw + px3];
+        if (cid3 >= 0){
+          var vd3 = bilin(field.depth, tri.pts[vi3].x, tri.pts[vi3].y);
+          if (vd3 > compMaxV[cid3]) compMaxV[cid3] = vd3;
+        }
+      }
+      rowsPass = true; rowsDetail = [];
+      for (ci3 = 0; ci3 < ccRows.comps.length; ci3++){
+        var need3 = 0.5 * ccRows.comps[ci3].maxDepth;
+        var okc3 = compMaxV[ci3] >= need3;
+        if (!okc3) rowsPass = false;
+        rowsDetail.push({ maxDepth: Math.round(ccRows.comps[ci3].maxDepth * 10) / 10,
+                          maxVertexDepth: Math.round(compMaxV[ci3] * 10) / 10,
+                          need: Math.round(need3 * 10) / 10, pass: okc3 });
+      }
+    }
+    baseStats.rowsPass = rowsPass;
+    baseStats.rowsDetail = rowsDetail;
+    var lgeo = new THREE.BufferGeometry();
+    lgeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    lgeo.setIndex(idx);
+    lgeo.userData.uvProj = { pw: pw, ph: ph, s: s, cx: cx, cy: cy,
+      minX: im.minX, minY: im.minY, bw: bw, bh: bh, rep: bRep };
+    lgeo.userData.silhFullMesh = true;
+    baseStats.tris = idx.length / 3;
+    baseStats.verts = pos.length / 3;
+    baseStats.buildMs = Math.round(performance.now() - t0);
+    return { geo: lgeo, shellGeo: lgeo, stats: baseStats };
+  }
+  /* ---- chart assembly (mirrors the implicit build) ---- */
+  var geo = new THREE.BufferGeometry();
+  var posArr = new Float32Array(pos);
+  geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  var nrm = geo.getAttribute('normal');
+  var nv = posArr.length / 3;
+  var invM = new Uint8Array(pw * ph);
+  for (i = 0; i < pw * ph; i++) invM[i] = im.mask[i] ? 0 : 1;
+  var dIn = edtExact(im.mask, pw, ph), dOut = edtExact(invM, pw, ph);
+  var uvs = new Float32Array(nv * 2), uvKinds = new Float32Array(nv);
+  var mirUvs = new Float32Array(nv * 2);
+  for (var uv2 = 0; uv2 < nv; uv2++){
+    var fX = posArr[uv2 * 3] / s + cx;
+    var fY = cy - posArr[uv2 * 3 + 1] / s;
+    var nz2 = nrm.getZ(uv2);
+    var cls = nz2 > 0.5 ? 1 : (nz2 < -0.5 ? -1 : 0);
+    var isBackSide = cls < 0 || (cls === 0 && posArr[uv2 * 3 + 2] < 0);
+    var sx2 = fX, sy2 = fY;
+    var dvv = d2At(fX, fY);
+    if (dvv > 0){
+      var g = gradD2(fX, fY), gl = Math.hypot(g[0], g[1]);
+      if (gl > 1e-6){ sx2 = fX - g[0] / gl * 2 * dvv; sy2 = fY - g[1] / gl * 2 * dvv; }
+    }
+    mirUvs[uv2 * 2] = (sx2 + 0.5) / pw;
+    mirUvs[uv2 * 2 + 1] = 1 - (sy2 + 0.5) / ph;
+    if (cls === 0 && !(isBackSide && bMode === 'tile')){
+      uvs[uv2 * 2] = mirUvs[uv2 * 2];
+      uvs[uv2 * 2 + 1] = mirUvs[uv2 * 2 + 1];
+      uvKinds[uv2] = 0;
+    } else if (isBackSide && bMode === 'tile'){
+      var nxu = bw > 1 ? (fX - im.minX) / (bw - 1) : 0.5;
+      var nyu = bh > 1 ? (fY - im.minY) / (bh - 1) : 0.5;
+      uvs[uv2 * 2] = (1 - nxu) * bRep;
+      uvs[uv2 * 2 + 1] = (1 - nyu) * bRep;
+      uvKinds[uv2] = 2;
+    } else {
+      uvs[uv2 * 2] = (fX + 0.5) / pw;
+      uvs[uv2 * 2 + 1] = 1 - (fY + 0.5) / ph;
+      uvKinds[uv2] = 1;
+    }
+  }
+  var bLayout = computeBandLayout(im);
+  var vOwn = null;
+  if (bLayout){
+    vOwn = new Uint8Array(nv);
+    for (var vd = 0; vd < nv; vd++){
+      var vfx = posArr[vd * 3] / s + cx, vfy = cy - posArr[vd * 3 + 1] / s;
+      var vdel = bilin(dIn, vfx, vfy) - bilin(dOut, vfx, vfy);
+      if (vdel > bLayout.M) continue;
+      var vbc = bandCoordsAt(bLayout, vfx, vfy, true);
+      if (vdel <= Math.min(bLayout.M, vbc.reach)) vOwn[vd] = 1;
+    }
+  }
+  var nTri = idx.length / 3;
+  var faceChart = new Uint8Array(nTri);
+  var vCharts = new Uint8Array(nv);
+  for (var gt = 0; gt < nTri; gt++){
+    var ga = idx[gt * 3] * 3, gb = idx[gt * 3 + 1] * 3, gc = idx[gt * 3 + 2] * 3;
+    var fnx = (posArr[gb + 1] - posArr[ga + 1]) * (posArr[gc + 2] - posArr[ga + 2])
+            - (posArr[gb + 2] - posArr[ga + 2]) * (posArr[gc + 1] - posArr[ga + 1]);
+    var fny = (posArr[gb + 2] - posArr[ga + 2]) * (posArr[gc] - posArr[ga])
+            - (posArr[gb] - posArr[ga]) * (posArr[gc + 2] - posArr[ga + 2]);
+    var fnz = (posArr[gb] - posArr[ga]) * (posArr[gc + 1] - posArr[ga + 1])
+            - (posArr[gb + 1] - posArr[ga + 1]) * (posArr[gc] - posArr[ga]);
+    var fl = Math.hypot(fnx, fny, fnz);
+    var nfz = fl > 1e-12 ? fnz / fl : 0;
+    var chart;
+    if (vOwn){
+      chart = (vOwn[idx[gt * 3]] && vOwn[idx[gt * 3 + 1]] && vOwn[idx[gt * 3 + 2]])
+        ? 1 : (nfz >= 0 ? 0 : 2);
+    } else {
+      chart = nfz > 0.5 ? 0 : (nfz < -0.5 ? 2 : 1);
+    }
+    faceChart[gt] = chart;
+    vCharts[idx[gt * 3]] |= (1 << chart);
+    vCharts[idx[gt * 3 + 1]] |= (1 << chart);
+    vCharts[idx[gt * 3 + 2]] |= (1 << chart);
+  }
+  var copyId = new Int32Array(nv * 3).fill(-1);
+  var cPos = [], cNrm = [], cUv = [], cKind = [], cChart = [];
+  var bandUOf = new Float32Array(nv);
+  for (var sv = 0; sv < nv; sv++){
+    for (var sc2 = 0; sc2 < 3; sc2++){
+      if (!(vCharts[sv] & (1 << sc2))) continue;
+      copyId[sv * 3 + sc2] = cPos.length / 3;
+      cPos.push(posArr[sv * 3], posArr[sv * 3 + 1], posArr[sv * 3 + 2]);
+      cNrm.push(nrm.getX(sv), nrm.getY(sv), nrm.getZ(sv));
+      cChart.push(sc2);
+      if (sc2 === 1 && bLayout){
+        var bfX = posArr[sv * 3] / s + cx, bfY = cy - posArr[sv * 3 + 1] / s;
+        var bc2 = bandCoordsAt(bLayout, bfX, bfY, posArr[sv * 3 + 2] >= 0);
+        bandUOf[sv] = bc2.x;
+        cUv.push(bc2.x / bLayout.BW, 1 - bc2.y / bLayout.BH);
+        cKind.push(0);
+      } else if (sc2 === 0 && uvKinds[sv] !== 1){
+        cUv.push(mirUvs[sv * 2], mirUvs[sv * 2 + 1]);
+        cKind.push(0);
+      } else {
+        cUv.push(uvs[sv * 2], uvs[sv * 2 + 1]);
+        cKind.push(uvKinds[sv]);
+      }
+    }
+  }
+  var frontIdx = [], bandIdx = [], backIdx = [];
+  var bandAltCopy = bLayout ? makeBandAltCopy(cPos, cNrm, cUv, cKind, cChart, copyId) : null;
+  var seamStraddlerTris = 0;
+  for (var gt2 = 0; gt2 < nTri; gt2++){
+    var ch2 = faceChart[gt2];
+    if (ch2 === 1 && bLayout){
+      var su0 = bandUOf[idx[gt2 * 3]], su1 = bandUOf[idx[gt2 * 3 + 1]], su2 = bandUOf[idx[gt2 * 3 + 2]];
+      if (Math.max(su0, su1, su2) - Math.min(su0, su1, su2) > bLayout.BW / 2) seamStraddlerTris++;
+      var bt = bandTriCopies(idx, gt2 * 3, copyId, bandUOf, bLayout.BW, bandAltCopy);
+      bandIdx.push(bt[0], bt[1], bt[2]);
+      continue;
+    }
+    var dst = ch2 === 0 ? frontIdx : backIdx;
+    dst.push(copyId[idx[gt2 * 3] * 3 + ch2],
+             copyId[idx[gt2 * 3 + 1] * 3 + ch2],
+             copyId[idx[gt2 * 3 + 2] * 3 + ch2]);
+  }
+  var allIdx = frontIdx.concat(bandIdx, backIdx);
+  var nvNew = cPos.length / 3;
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cPos), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(cNrm), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(cUv), 2));
+  geo.setAttribute('uvKind', new THREE.BufferAttribute(new Float32Array(cKind), 1));
+  geo.setAttribute('uvChart', new THREE.BufferAttribute(new Float32Array(cChart), 1));
+  geo.setIndex(allIdx);
+  geo.clearGroups();
+  geo.addGroup(0, frontIdx.length, 0);
+  geo.addGroup(frontIdx.length, bandIdx.length, 1);
+  geo.addGroup(frontIdx.length + bandIdx.length, backIdx.length, 2);
+  geo.userData.frontCount = frontIdx.length;
+  geo.userData.bandCount = bandIdx.length;
+  geo.userData.backCount = backIdx.length;
+  geo.userData.uvProj = { pw: pw, ph: ph, s: s, cx: cx, cy: cy,
+    minX: im.minX, minY: im.minY, bw: bw, bh: bh, rep: bRep };
+  geo.userData.silhFullMesh = true;
+  var shellGeo = new THREE.BufferGeometry();
+  shellGeo.setAttribute('position', geo.getAttribute('position'));
+  shellGeo.setAttribute('normal', geo.getAttribute('normal'));
+  shellGeo.setAttribute('uv', geo.getAttribute('uv'));
+  shellGeo.setAttribute('uvKind', geo.getAttribute('uvKind'));
+  if (geo.getAttribute('uvChart')) shellGeo.setAttribute('uvChart', geo.getAttribute('uvChart'));
+  shellGeo.setIndex(allIdx);
+  /* 3D triangle quality over the finished mesh */
+  var nTris = allIdx.length / 3;
+  var spArr = geo.getAttribute('position').array;
+  var ars = new Float32Array(nTris);
+  for (var at = 0; at < nTris; at++){
+    var aa = allIdx[at * 3] * 3, ab = allIdx[at * 3 + 1] * 3, ac = allIdx[at * 3 + 2] * 3;
+    var l1 = Math.hypot(spArr[ab] - spArr[aa], spArr[ab + 1] - spArr[aa + 1], spArr[ab + 2] - spArr[aa + 2]);
+    var l2 = Math.hypot(spArr[ac] - spArr[ab], spArr[ac + 1] - spArr[ab + 1], spArr[ac + 2] - spArr[ab + 2]);
+    var l3 = Math.hypot(spArr[aa] - spArr[ac], spArr[aa + 1] - spArr[ac + 1], spArr[aa + 2] - spArr[ac + 2]);
+    var Lm = Math.max(l1, l2, l3);
+    var ux2 = spArr[ab] - spArr[aa], uy2 = spArr[ab + 1] - spArr[aa + 1], uz2 = spArr[ab + 2] - spArr[aa + 2];
+    var vx3 = spArr[ac] - spArr[aa], vy3 = spArr[ac + 1] - spArr[aa + 1], vz3 = spArr[ac + 2] - spArr[aa + 2];
+    var wx2 = uy2 * vz3 - uz2 * vy3, wy2 = uz2 * vx3 - ux2 * vz3, wz2 = ux2 * vy3 - uy2 * vx3;
+    var A2 = 0.5 * Math.sqrt(wx2 * wx2 + wy2 * wy2 + wz2 * wz2);
+    ars[at] = A2 > 1e-14 ? (Math.sqrt(3) * Lm * Lm) / (4 * A2) : 1e9;
+  }
+  var arsSorted = Float32Array.from(ars).sort();
+  var arOver5 = 0;
+  for (i = 0; i < arsSorted.length; i++) if (arsSorted[i] > 5) arOver5++;
+  baseStats.tris = nTris;
+  baseStats.verts = nvNew;
+  baseStats.vertsBeforeSplit = nv;
+  baseStats.aspectMedian = arsSorted[nTris >> 1];
+  baseStats.aspectP95 = arsSorted[Math.min(nTris - 1, Math.floor(nTris * 0.95))];
+  baseStats.aspectMax = arsSorted[nTris - 1];
+  baseStats.arOver5 = arOver5;
+  baseStats.frontTris = frontIdx.length / 3;
+  baseStats.bandTris = bandIdx.length / 3;
+  baseStats.backTris = backIdx.length / 3;
+  baseStats.seamStraddlerTris = seamStraddlerTris;
+  baseStats.meshVariant = 'contour-first';
+  baseStats.buildMs = Math.round(performance.now() - t0);
+  return { geo: geo, shellGeo: shellGeo, stats: baseStats };
+}
+
+/* ---- the contour-first floor ----
+   The largest G where (a) the polygon at τ = G/4 still
+   contains every core component of the reference curve
+   field (core coverage ≥ 99% of the polygon region, every
+   component present) AND (b) the mesh built at that G
+   passes the same core test (measureSilhouette's corePass
+   against the curve field) AND samples every part's spine
+   (the vertex-row test in contourFirstGeometry's light
+   path: some vertex at >= half the component's max depth —
+   a part too narrow for ~2 vertex rows across at this G
+   is triangulated rim-only, keeps its silhouette, and
+   still fails here, because its surface would collapse
+   to a tent). Searched geometrically from the coarse cap
+   down, once per image, and cached. */
+var cfFloorCache = { key: null, floorG: null, steps: null, ms: null };
+function cfCoreComponents(depth, maxDepth){
+  var im = state.img, pw = im.pw, ph = im.ph, total = pw * ph;
+  var coreT = Math.min(2.0, 0.6 * maxDepth);
+  var compId = new Int32Array(total).fill(-1);
+  var comps = [];
+  if (coreT > 0 && depth){
+    var stack = [];
+    for (var i0 = 0; i0 < total; i0++){
+      if (depth[i0] < coreT || compId[i0] >= 0) continue;
+      var id = comps.length, cnt = 0, mx = 0;
+      stack.length = 0; stack.push(i0); compId[i0] = id;
+      while (stack.length){
+        var c = stack.pop();
+        cnt++; if (depth[c] > mx) mx = depth[c];
+        var cxp = c % pw, cyp = (c / pw) | 0;
+        for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++){
+          if (!ox && !oy) continue;
+          var nx = cxp + ox, ny = cyp + oy;
+          if (nx < 0 || ny < 0 || nx >= pw || ny >= ph) continue;
+          var nn = ny * pw + nx;
+          if (compId[nn] < 0 && depth[nn] >= coreT){ compId[nn] = id; stack.push(nn); }
+        }
+      }
+      comps.push({ count: cnt, maxDepth: mx });
+    }
+  }
+  var coreCount = 0;
+  for (var ci = 0; ci < comps.length; ci++) coreCount += comps[ci].count;
+  return { coreT: coreT, compId: compId, comps: comps, coreCount: coreCount };
+}
+function cfFloorG(){
+  var im = state.img;
+  if (!im || !im.natMask) return null;
+  var key = imgSerial + '|cf1';
+  if (cfFloorCache.key === key) return cfFloorCache;
+  var t0 = performance.now();
+  try { getContourCurve(); } catch (e) { /* fall back below */ }
+  var depth = im.curveDepth, maxDepth = im.curveMaxDepth;
+  if (!depth){ depth = im.distRaw || im.dist; maxDepth = im.maxDistRaw || im.maxDist || 0; }
+  if (!depth) return null;
+  var cc = cfCoreComponents(depth, maxDepth);
+  var scale = cfArtScale();
+  var scaleF = cfFieldScale();
+  var steps = [];
+  var G = Math.min(96 * scale, Math.max(24 * scale, 2.5 * maxDepth / Math.max(1e-6, scaleF)));
+  var floorG = null;
+  for (var att = 0; att < 14; att++){
+    var Gq = Math.round(G * 2) / 2;
+    var rec = { G: Gq, tau: Gq / 4, polyCoreCoverage: null, polyCorePass: null,
+                meshCoreCoverage: null, meshCorePass: null };
+    var polys = null;
+    try { polys = cfExtractPolygons(Gq / 4); } catch (e2) { polys = null; }
+    if (polys){
+      var pf = cfPolysToField(polys);
+      var field = cfPolygonField(pf.all);
+      var covPer = [];
+      for (var ci2 = 0; ci2 < cc.comps.length; ci2++) covPer.push(0);
+      var covTot = 0;
+      for (var pi = 0; pi < cc.compId.length; pi++){
+        var cid = cc.compId[pi];
+        if (cid >= 0 && field.maskC[pi]){ covPer[cid]++; covTot++; }
+      }
+      rec.polyCoreCoverage = cc.coreCount ? Math.round(covTot / cc.coreCount * 10000) / 10000 : 1;
+      var allSurv = true;
+      for (ci2 = 0; ci2 < covPer.length; ci2++) if (covPer[ci2] <= 0) allSurv = false;
+      rec.polyCorePass = rec.polyCoreCoverage >= 0.99 && allSurv;
+      if (rec.polyCorePass){
+        var light = null;
+        try { light = contourFirstGeometry(Gq, true); } catch (e3) { light = null; }
+        if (light){
+          var silh = measureSilhouette(light.geo, true);
+          rec.meshCoreCoverage = silh ? silh.coreCoverage : null;
+          rec.meshCorePass = silh ? silh.corePass : null;
+          rec.meshRowsPass = light.stats.rowsPass;
+          rec.meshRowsDetail = light.stats.rowsDetail;
+          light.geo.dispose();
+        }
+      }
+    }
+    steps.push(rec);
+    if (rec.polyCorePass && rec.meshCorePass && rec.meshRowsPass !== false){ floorG = Gq; break; }
+    if (Gq <= 2.5 * scale){ floorG = Gq; break; }
+    G = Math.max(2.5 * scale, G * 0.79);
+  }
+  if (floorG == null) floorG = steps.length ? steps[steps.length - 1].G : Math.round(22 * scale * 2) / 2;
+  var out = { key: key, floorG: floorG, steps: steps, ms: Math.round(performance.now() - t0) };
+  cfFloorCache = out;
+  window.__cfFloor = { floorG: floorG, steps: steps, ms: out.ms };
+  return out;
+}
+
+/* ---- the one-knob ladder: % -> G (art px) ----
+   Geometric on both sides of 50%. Calibrated on the sample
+   (900 px art): 50% -> G = 22 (the lab's G≈22 class, ~3,500
+   tris, symdiff ≈ 3,300 art px) and 100% -> G = 15 (the
+   lab's finest class, symdiff ≈ 1,800 ≲ 1,900), whenever
+   the floor permits; 1% is the floor itself. */
+function cfGranularity(pct, floorG){
+  var scale = cfArtScale();
+  var G50 = Math.min(22 * scale, floorG);
+  var Gfine = Math.min(15 * scale, G50);
+  if (Gfine > G50 * 0.9) Gfine = Math.max(1.5, G50 * 0.6);
+  var p = Math.max(1, Math.min(100, pct));
+  var G;
+  if (p <= 50) G = floorG * Math.pow(Math.max(1e-6, G50 / floorG), (p - 1) / 49);
+  else G = G50 * Math.pow(Math.max(1e-6, Gfine / G50), (p - 50) / 50);
+  return Math.max(1.5, Math.round(G * 2) / 2);
+}
+function cfMappingTable(floorG){
+  return [1, 10, 25, 50, 75, 100].map(function(p){
+    return { pct: p, G: cfGranularity(p, floorG), tau: Math.round(cfGranularity(p, floorG) / 4 * 100) / 100 };
+  });
+}
+
+/* driver: floor + ladder + full build + the verification
+   hooks (window.__cf / __cfFloor / __cfMapping) */
+function buildContourFirst(pct){
+  var im = state.img;
+  if (!im || !im.natMask) return null;
+  var fl = cfFloorG();
+  if (!fl){ window.__cfFail = 'floor'; return null; }
+  var G = cfGranularity(pct, fl.floorG);
+  var built = contourFirstGeometry(G, false);
+  if (!built){ if (!window.__cfFail) window.__cfFail = 'geometry'; return null; }
+  var silh = measureSilhouette(built.geo, true);
+  var symdiffArt = null;
+  if (silh){
+    symdiffArt = Math.round(((silh.maskCount - silh.coveredMask) + silh.spill)
+      * (im.natW / im.pw) * (im.natH / im.ph));
+  }
+  built.stats.floorG = fl.floorG;
+  built.stats.symdiffArt = symdiffArt;
+  built.stats.floorSteps = fl.steps.length;
+  window.__cf = {
+    imgSerial: imgSerial, builder: 'contour-first',
+    G: G, tau: G / 4, floorG: fl.floorG,
+    tris: built.stats.tris, verts: built.stats.verts,
+    contourVerts: built.stats.contourVerts, anchors: built.stats.contourAnchors,
+    symdiffArt: symdiffArt, coverage: silh ? silh.coverage : null,
+    buildMs: built.stats.buildMs, cdtMs: built.stats.cdtMs, extractMs: built.stats.extractMs,
+    floorMs: fl.ms, minAngleDeg: built.stats.minAngleDeg,
+    aspectP95: built.stats.aspectP95, aspectMax: built.stats.aspectMax, arOver5: built.stats.arOver5,
+    chordSplits: built.stats.chordSplits, steinerPts: built.stats.steinerPts, latticePts: built.stats.latticePts,
+    constraintMissing: built.stats.constraintMissing,
+    nonManifold: built.stats.nonManifold, boundaryEdges: built.stats.boundaryEdges,
+    mapping: cfMappingTable(fl.floorG), floorSteps: fl.steps
+  };
+  window.__cfFloor = { floorG: fl.floorG, steps: fl.steps, ms: fl.ms };
+  window.__cfMapping = window.__cf.mapping;
+  updateSmoothInfo();
+  return { geo: built.geo, shellGeo: built.shellGeo,
+           requestedPct: pct, effectivePct: pct, silh: silh,
+           floorG: fl.floorG, floorSteps: fl.steps, stats: built.stats };
+}
+
 /* ================= implicit profile build (surface nets) =================
    PROFILE shapes (Plush / Sphere) are no longer built as two
    sheets stitched by a rim strip. The solid the sheets implied
@@ -9042,12 +11329,15 @@ function planarRemeshGeometry(geo, keepRatio){
    pitch). Dice keeps the sheet+rim build: its sharp edges are
    the point of that mode.
 
-   The Contour smoothness slider smooths d2 with a Gaussian of
-   sigma = pitch * (value / 100) BEFORE the solid is built
-   (0% = the raw field, 50% ~ lab S1, 100% ~ lab S2), and hz is
-   re-derived from the smoothed field normalized by its own
-   max, so the centre thickness is the profile's peak at every
-   slider value — only the profile's shoulder softens.
+   The field d2 is the signed distance to the CONTOUR CURVE
+   (see the contour curve section): the curve is the smoothing
+   now — it is extracted once per (image, τ) from the native
+   art and does not depend on the pitch, so changing the
+   polygon % changes only the mesh's approximation to the
+   curve, never the contour being approximated. No Gaussian
+   field blur remains in this build. hz is re-derived from
+   the curve field normalized by its own max, so the centre
+   thickness is the profile's peak at every slider value.
 
    UVs are the planar projection of (x, y) through the same
    image transform the sheets used, for every vertex. What
@@ -9708,7 +11998,7 @@ function implicitProfileGeometry(h){
   PROF.round = parseFloat($('round').value);
   PROF.sphere = parseFloat($('sphere').value);
   PROF.roundExp = roundnessExp();
-  var smoothPct = parseFloat($('smooth').value);
+  var smoothPct = 0; // v0.4.0: no smoothness slider remains; stats field only (fallback build)
   var bMode = state.backMode;
   var bRep = parseFloat($('backRepeat').value);
   var pw = im.pw, ph = im.ph, mask = im.mask;
@@ -9717,23 +12007,32 @@ function implicitProfileGeometry(h){
   var cx = (im.minX + im.maxX) / 2, cy = (im.minY + im.maxY) / 2;
   var total = pw * ph, i;
 
-  /* ---- 2D signed distance field, exact EDT both ways
-     (the lab's d2: negative inside) ---- */
+  /* ---- 2D signed distance field. The mask EDTs are still
+     computed: the band-territory classification below reads
+     them (the paint band's own field, unchanged). The SOLID's
+     field d2 is the signed distance to the contour curve —
+     extracted once per (image, τ), independent of this
+     build's pitch h. Only when no curve can be extracted
+     (no native mask) does the build fall back to the mask
+     EDT, unblurred. ---- */
   var inv = new Uint8Array(total);
   for (i = 0; i < total; i++) inv[i] = mask[i] ? 0 : 1;
   var dIn = edtExact(mask, pw, ph);
   var dOut = edtExact(inv, pw, ph);
-  var d2 = new Float32Array(total);
-  for (i = 0; i < total; i++) d2[i] = dOut[i] - dIn[i];
+  var curve = null;
+  try { curve = getContourCurve(); } catch (eCurve) { curve = null; }
+  var d2;
+  if (curve && curve.d2){
+    d2 = curve.d2; // read-only in this build (bilinear reads)
+  } else {
+    d2 = new Float32Array(total);
+    for (i = 0; i < total; i++) d2[i] = dOut[i] - dIn[i];
+  }
+  var sigma = 0; // retired: the curve is the smoothing now
 
-  /* ---- contour smoothing: Gaussian over d2, sigma set by the
-     slider as a fraction of the pitch ---- */
-  var sigma = h * smoothPct / 100;
-  if (sigma > 0.01) d2 = gaussBlurField(d2, pw, ph, sigma);
-
-  /* ---- profile heights from the SMOOTHED field, normalized
+  /* ---- profile heights from the curve field, normalized
      by its own max: the centre keeps the profile's peak
-     thickness at every smoothing level ---- */
+     thickness at every slider value ---- */
   var dMaxS = 0;
   for (i = 0; i < total; i++){ var dv = -d2[i]; if (dv > dMaxS) dMaxS = dv; }
   if (dMaxS <= 0) return null;
@@ -9800,7 +12099,7 @@ function implicitProfileGeometry(h){
      the sign of the face's least-committed node (smallest
      |phi|, its value halved) breaks the alternation; the
      surface moves by less than a cell around that node, far
-     under the smoothing the Contour slider itself applies.
+     under the contour curve's own tolerance τ.
      Repeat until no alternating face remains. ---- */
   var fieldFlips = 0;
   var sI = nzN, sJ = nxN * nzN; // node strides for i (x) and j (y); k stride 1
@@ -10300,6 +12599,10 @@ function implicitProfileGeometry(h){
     builder: 'implicit-nets',
     tris: nTris, verts: nvNew, vertsBeforeSplit: nv,
     pitch: h, smoothPct: smoothPct, sigma: sigma,
+    tau: curve ? curve.tau : null,
+    contourAnchors: curve ? curve.totalAnchors : null,
+    contourLoops: curve ? curve.loops.length : null,
+    contourMs: curve ? curve.extractMs + curve.fieldMs : null,
     nonManifoldBefore: census0.nonManifold, nonManifold: census.nonManifold,
     boundaryEdges: census.boundary, fieldFlips: fieldFlips,
     aspectMedian: arsSorted[nTris >> 1],
@@ -10402,19 +12705,24 @@ function devBudgetForPct(pct){
    image so that 1% IS the coarsest pitch at which no part
    disappears. "Part" is judged by the core rule only — core =
    field pixels with D >= min(2.0, 0.6*Dmax), where D is the
-   CLEAN unblurred EDT (im.distRaw; since v0.3.5 — the blurred
-   im.dist shrank marginal cores before judging, and a floor
-   certified on it passed meshes missing most of a thin part);
-   every core
+   depth in the CONTOUR CURVE's field (im.curveDepth; since
+   v0.3.6 — the floor and the mesh read the same field, so
+   they can never disagree about what the contour is. Before
+   v0.3.6 D was the clean unblurred EDT (im.distRaw; v0.3.5
+   had already moved it off the blurred im.dist, whose 3x3
+   passes shrank marginal cores before judging and passed
+   meshes missing most of a thin part); every core
    component must survive meshing and overall core coverage
    must reach 99% (measureSilhouette's corePass). There is NO
    area-coverage threshold and NO multi-attempt escalation
    after the fact: the floor pitch is found once per image +
    shape settings (stepping the 1% pitch down by x0.79 until
    corePass, capped at the pitch floor), cached, and every
-   slider value is then literal — its pitch is used as-is,
-   clamped only to that floor (effective pitch =
-   min(raw pitch, floor pitch)), so the ladder stays
+   slider value above the floor is then the chosen density
+   (recalibrated once for the curve field's measured
+   trade-off — see curvePitchCalib), clamped only to that
+   floor (effective pitch = min(calibrated pitch, floor
+   pitch)), so the ladder stays
    monotonic in %: a higher % never yields a coarser pitch.
    A region with no core at all is not a part by this rule
    and may vanish at 1% — stated semantics, not a bug.
@@ -10436,6 +12744,12 @@ function buildImplicitWithGuard(keepPct){
   if (maskCount < 40) return null;
   var Fest = denseTriEstimate();
   var rawH = pitchForPct(keepPct, Fest, maskCount);
+  /* the requested pitch is recalibrated for the curve field
+     (curvePitchCalib); the floor search below still starts
+     from the RAW 1% pitch, so the floor itself is the same
+     measured quantity it always was */
+  var calH = rawH * curvePitchCalib(keepPct);
+  var useCurveJudge = !!(im._curve || im.natMask);
   var devBudget = devBudgetForPct(keepPct);
   var floorKey = null;
   try { floorKey = buildKey(false); } catch (e) { floorKey = null; }
@@ -10454,10 +12768,10 @@ function buildImplicitWithGuard(keepPct){
       devMax: (b && b.stats) ? b.stats.devMax : null, devBudget: devBudget };
   }
   if (cachedFloor != null){
-    var effH = Math.min(rawH, cachedFloor);
+    var effH = Math.min(calH, cachedFloor);
     built = implicitProfileGeometry(effH);
     if (!built) return null;
-    silh = measureSilhouette(built.geo);
+    silh = measureSilhouette(built.geo, useCurveJudge);
     guardSteps.push(stepRecord(effH, silh, built));
   } else {
     /* Floor is ALWAYS derived from the 1% pitch, never from the
@@ -10472,7 +12786,7 @@ function buildImplicitWithGuard(keepPct){
       if (!fb) return null;
       if (floorBuilt){ floorBuilt.geo.dispose(); floorBuilt.shellGeo.dispose(); }
       floorBuilt = fb;
-      floorSilh = measureSilhouette(floorBuilt.geo);
+      floorSilh = measureSilhouette(floorBuilt.geo, useCurveJudge);
       floorStepsList.push({ pct: 1, pitch: fh,
         coverage: floorSilh ? floorSilh.coverage : null,
         coreCoverage: floorSilh ? floorSilh.coreCoverage : null,
@@ -10485,7 +12799,7 @@ function buildImplicitWithGuard(keepPct){
     }
     floorPitch = fh;
     if (floorKey) polygonFloorCache = { key: floorKey, floorPitch: floorPitch, steps: floorStepsList.slice() };
-    var effH2 = Math.min(rawH, floorPitch);
+    var effH2 = Math.min(calH, floorPitch);
     if (Math.abs(effH2 - fh) < 1e-9){
       built = floorBuilt; silh = floorSilh; floorBuilt = null;
       guardSteps = floorStepsList.slice();
@@ -10494,7 +12808,7 @@ function buildImplicitWithGuard(keepPct){
       if (floorBuilt){ floorBuilt.geo.dispose(); floorBuilt.shellGeo.dispose(); }
       built = implicitProfileGeometry(effH2);
       if (!built) return null;
-      silh = measureSilhouette(built.geo);
+      silh = measureSilhouette(built.geo, useCurveJudge);
       guardSteps = floorStepsList.slice();
       guardSteps.push(stepRecord(effH2, silh, built));
     }
@@ -10694,13 +13008,17 @@ function applyMeshView(){
 /* ================= silhouette measurement =================
    Front-view measurement shared by the polygon floor (implicit
    shapes) and the legacy Dice guard. A mesh's FRONT-VIEW
-   silhouette is measured against the source mask (the shape
-   field at pw×ph, long side ≤ 220): triangles are rasterized
-   in front projection (2D fill, pixel-centre sampling) and the
-   covered pixel set is compared with the mask. Reported:
+   silhouette is measured against a reference silhouette at
+   pw×ph (long side ≤ 220): for the implicit shapes that
+   reference is the CONTOUR CURVE's region and field (curve
+   mode, v0.3.6), for Dice it is the source mask. Triangles
+   are rasterized in front projection (2D fill, pixel-centre
+   sampling) and the covered pixel set is compared with the
+   reference. Reported:
    area coverage, spill, enclosed-hole coverage, and CORE
-   survival — the core set is the pixels whose CLEAN exact
-   distance field D (state.img.distRaw, the unblurred EDT)
+   survival — the core set is the pixels whose reference
+   depth field D (the curve field's depth in curve mode;
+   state.img.distRaw, the unblurred EDT, on the legacy path)
    reaches coreT = min(2.0, 0.6 × global Dmax) field px. corePass (the floor criterion,
    implicit shapes) = core coverage at least 99% AND every
    core component survives (see the component block in
@@ -10737,14 +13055,51 @@ function enclosedHoleMask(){
   return silhHoleCache;
 }
 
-function measureSilhouette(geo){
+/* enclosed-hole mask for an arbitrary silhouette array (the
+   contour curve's region), cached per key: same flood rule
+   as enclosedHoleMask — background the border flood cannot
+   reach is a hole. */
+var silhHoleCacheC = { key: null, hole: null, holeCount: 0 };
+function enclosedHoleMaskFor(maskArr, key){
+  var im = state.img;
+  if (!im || !maskArr) return null;
+  if (silhHoleCacheC.key === key && silhHoleCacheC.hole) return silhHoleCacheC;
+  var pw = im.pw, ph = im.ph, total = pw * ph;
+  var seen = new Uint8Array(total);
+  var stack = [];
+  function seed(j){ if (!maskArr[j] && !seen[j]){ seen[j] = 1; stack.push(j); } }
+  var x, y;
+  for (x = 0; x < pw; x++){ seed(x); seed((ph - 1) * pw + x); }
+  for (y = 0; y < ph; y++){ seed(y * pw); seed(y * pw + pw - 1); }
+  while (stack.length){
+    var c = stack.pop(), cx = c % pw, cy = (c / pw) | 0;
+    if (cx > 0) seed(c - 1);
+    if (cx < pw - 1) seed(c + 1);
+    if (cy > 0) seed(c - pw);
+    if (cy < ph - 1) seed(c + pw);
+  }
+  var hole = new Uint8Array(total), hc = 0;
+  for (var i = 0; i < total; i++) if (!maskArr[i] && !seen[i]){ hole[i] = 1; hc++; }
+  silhHoleCacheC = { key: key, hole: hole, holeCount: hc };
+  return silhHoleCacheC;
+}
+
+function measureSilhouette(geo, useCurveField){
   var im = state.img;
   if (!im || !geo) return null;
   var proj = geo.userData && geo.userData.uvProj;
   if (!proj || !proj.s) return null;
   var pos = geo.getAttribute('position'), idx = geo.getIndex();
   if (!pos || !idx) return null;
-  var pw = im.pw, ph = im.ph, mask = im.mask;
+  var pw = im.pw, ph = im.ph;
+  /* curve mode (implicit shapes, v0.3.6): the silhouette and
+     the core are read from the CONTOUR CURVE's field — the
+     same field the mesh was built from — so the floor and
+     the mesh can never disagree about what the contour is.
+     The Dice path calls without the flag and keeps judging
+     against the pixel mask and the clean EDT, unchanged. */
+  var curveJudge = !!(useCurveField && im.curveMaskC && im.curveDepth);
+  var mask = curveJudge ? im.curveMaskC : im.mask;
   // front group only: the back sheet projects onto the same
   // XY footprint, so rasterizing it too would double the work.
   // Implicit (surface-nets) geometry has no sheet: its front
@@ -10781,7 +13136,8 @@ function measureSilhouette(geo){
         covered[py * pw + px] = 1;
     }
   }
-  var holes = enclosedHoleMask();
+  var holes = curveJudge ? enclosedHoleMaskFor(im.curveMaskC, 'curve' + imgSerial + '|' + im.curveTauQ)
+                         : enclosedHoleMask();
   var maskCount = 0, cov = 0, spill = 0, spillFar = 0, holeCov = 0, holeBand = 0;
   for (var i = 0; i < pw * ph; i++){
     if (mask[i]){ maskCount++; if (covered[i]) cov++; }
@@ -10823,14 +13179,18 @@ function measureSilhouette(geo){
   // core survival: pixels deep inside the shape (D >= coreT)
   // are the spine of every stroke and blob; losing even a
   // small share of them is a stroke tip or a limb end gone,
-  // which the 97% area pass cannot see. D is the CLEAN exact
-  // distance field (im.distRaw / im.maxDistRaw) — never the
-  // blur-smoothed im.dist, whose 3×3 passes shrink a marginal
-  // part's core by 80–90% before it is judged, so a floor
-  // certified on it could pass a mesh that leaves most of the
-  // part uncovered. (Falls back to im.dist only for an image
-  // record that predates the raw field.)
-  var distF = im.distRaw || im.dist, dMax = im.maxDistRaw || im.maxDist || 0;
+  // which the 97% area pass cannot see. In curve mode D is
+  // the depth in the contour curve's field (im.curveDepth) —
+  // the same field the mesh was built from. On the legacy
+  // (Dice) path D is the CLEAN exact distance field
+  // (im.distRaw / im.maxDistRaw) — never the blur-smoothed
+  // im.dist, whose 3×3 passes shrink a marginal part's core
+  // by 80–90% before it is judged, so a floor certified on it
+  // could pass a mesh that leaves most of the part uncovered.
+  // (Falls back to im.dist only for an image record that
+  // predates the raw field.)
+  var distF = curveJudge ? im.curveDepth : (im.distRaw || im.dist);
+  var dMax = curveJudge ? im.curveMaxDepth : (im.maxDistRaw || im.maxDist || 0);
   var coreT = Math.min(2.0, 0.6 * dMax);
   var coreCount = 0, coreCov = 0;
   if (distF && coreT > 0){
@@ -10935,7 +13295,7 @@ function trimGeoCache(map, max){
 function buildKey(withPct){
   var parts = [imgSerial, state.mode,
     $('puff').value, $('thick').value, $('round').value, $('sphere').value, $('roundness').value,
-    $('smooth').value,
+    'cf-v41', // v0.4.0: geometry is keyed by the derived granularity G (via the polygon % below), not by a contour slider; v0.4.1: lattice-seeded interior — same key inputs, different mesh, so the namespace moves
     state.backMode, $('backRepeat').value];
   if (withPct) parts.push($('remesh').value);
   /* the mesh-simplification experiment (window.__meshSimple)
@@ -11000,6 +13360,10 @@ function installBody(entry){
     coreComponentCount: entry.silh ? entry.silh.coreComponentCount : null,
     coreAllSurvive: entry.silh ? entry.silh.coreAllSurvive : null,
     floorPitch: entry.floorPitch != null ? entry.floorPitch : (entry.stats ? entry.stats.floorPitch : null),
+    floorG: entry.floorG != null ? entry.floorG : (entry.stats ? entry.stats.floorG : null),
+    G: entry.stats && entry.stats.G != null ? entry.stats.G : null,
+    tau: entry.stats && entry.stats.tau != null ? entry.stats.tau : null,
+    builder: entry.stats && entry.stats.builder ? entry.stats.builder : null,
     floorSteps: entry.floorSteps || null,
     legacyPass: entry.silh ? entry.silh.pass : null,
     pass: entry.silh ? entry.silh.pass : null,
@@ -11008,6 +13372,8 @@ function installBody(entry){
   };
   window.__polygonFloor = {
     floorPitch: window.__silhouetteGuard.floorPitch,
+    floorG: window.__silhouetteGuard.floorG,
+    G: window.__silhouetteGuard.G,
     requestedPct: window.__silhouetteGuard.requestedPct,
     pitch: entry.stats ? entry.stats.pitch : null,
     corePass: window.__silhouetteGuard.corePass,
@@ -11032,6 +13398,7 @@ function installBody(entry){
   } else {
     setStatus('生成しました（頂点 ' + nv.toLocaleString() + ' / 三角 ' + nt.toLocaleString() + '）' + suffix);
   }
+  updateSmoothInfo();
 }
 
 function rebuildBody(){
@@ -11040,17 +13407,35 @@ function rebuildBody(){
   var keepPct = parseFloat($('remesh').value);
   var dKey = buildKey(false), fKey = buildKey(true);
   var hit = geoCache.fin.get(fKey);
-  if (hit){ installBody(hit); return; }
+  if (hit){
+    // a cache hit skips the build that would have extracted
+    // the contour curve; materialise it so the τ / vertex
+    // readout and the curve-judged floor stay populated
+    if (state.mode !== 'dice'){ try { getContourCurve(); } catch (e) { /* readout only */ } }
+    installBody(hit);
+    return;
+  }
   // let the status paint before the synchronous build runs; the old
   // body stays visible until installBody swaps it out
   setStatus('計算中…');
   setTimeout(function(){
     if (token !== state.buildToken) return;
     if (state.mode !== 'dice'){
-      // PROFILE shapes (Plush / Sphere): the implicit surface-
-      // nets build replaces the sheet+rim construction (see the
-      // implicit build section). Dice keeps the dense + planar
-      // path below, unchanged.
+      // PROFILE shapes (Plush / Sphere): the contour-first
+      // build (v0.4.0) — the contour polygon is the mesh
+      // basis. The implicit surface-nets build remains as a
+      // fallback for images where no polygon can be
+      // extracted or the constrained triangulation refuses.
+      // Dice keeps the dense + planar path below, unchanged.
+      var cfEntry = null;
+      try { cfEntry = buildContourFirst(keepPct); }
+      catch (e) { cfEntry = null; window.__cfError = (e && (e.stack || e.message)) || String(e); }
+      if (cfEntry){
+        geoCache.fin.set(fKey, cfEntry);
+        trimGeoCache(geoCache.fin, 6);
+        installBody(cfEntry);
+        return;
+      }
       var impEntry = null;
       try { impEntry = buildImplicitWithGuard(keepPct); }
       catch (e) { impEntry = null; }
@@ -16260,7 +18645,13 @@ bindSlider('roundness', 'roundnessVal', function(v){ return v + '%'; }, schedule
 bindSlider('thick', 'thickVal', f2, scheduleRebuild);
 bindSlider('round', 'roundVal', f2, scheduleRebuild);
 bindSlider('sphere', 'sphereVal', f2, scheduleRebuild);
-bindSlider('smooth', 'smoothVal', function(v){ return v + '%'; }, scheduleRebuild);
+/* v0.4.0: the Contour smoothness slider is removed — the
+   polygon granularity G (Polygon count slider) derives
+   τ = G/4; updateSmoothInfo is a readout only. */
+['langEn', 'langJa'].forEach(function(id){
+  var b = $(id);
+  if (b) b.addEventListener('click', function(){ setTimeout(updateSmoothInfo, 0); });
+});
 document.querySelectorAll('#matChips button').forEach(function(b){
   b.addEventListener('click', function(){
     state.matPreset = b.dataset.mat;
@@ -17574,20 +19965,21 @@ if (!SOFTWARE_GL) setTimeout(initEnv, 1500);
 (function(){
 'use strict';
 var JA = {
- title:"MOKOMOKO 3D Generator", badgeVer:"v0.3.5 ベータ版", subtitle:"2Dイラストを膨らんだ立体にして、GLBで書き出せるツールです。計算はすべてブラウザの中で完結し、アップロードもビルドも不要。3D生成AIは使わず、形はプログラムの計算だけで作ります。",
+ title:"MOKOMOKO 3D Generator", badgeVer:"v0.4.1 ベータ版", subtitle:"2Dイラストを膨らんだ立体にして、GLBで書き出せるツールです。計算はすべてブラウザの中で完結し、アップロードもビルドも不要。3D生成AIは使わず、形はプログラムの計算だけで作ります。",
  noteToggle:"説明",
  step1:"画像", step2:"かたち", step3:"仕上げ", step4:"材質", step5:"書き出し",
  secImage:"画像", pick:"画像を選ぶ", sample:"サンプルで試す",
  imageNote:"透明背景PNGがおすすめです。ページのどこへでもドラッグ＆ドロップで読み込めます。背景が不透明な絵は、背景との明るさの差で輪郭を取ります。",
  sizeNote:"推奨サイズ：長辺1,024〜2,048px（1,500px前後が目安）。被写体は余白5%くらいで画面いっぱいに描くと、解像度を無駄なく使えます。",
  secShape:"かたち", modePlush:"ぬいぐるみ型", modeDice:"サイコロ型", modeSphere:"球体型",
- puff:"膨らみ", roundness:"まるみ", thick:"厚み", round:"角丸", smooth:"輪郭のなめらかさ",
+ puff:"膨らみ", roundness:"まるみ", thick:"厚み", round:"角丸", granularity:"輪郭ポリゴン",
+ smoothNote:"輪郭そのものがメッシュの基盤です：シルエットのループごとに、元の絵の原寸解像度で多角形に簡略化されます。アンカー点を直線でつないだものが多角形です。アンカーはDouglas–Peuckerによる簡略化に、角には必ず置くアンカー、そしてしっぽの先端やお腹の頂点のような「広い弧の極点」を角と同じように守る規則で置かれます。なめらかさの専用スライダーはありません：ポリゴン数スライダーの粒度Gひとつが、多角形の簡略化の許容量もτ = G/4として決めるので、輪郭とメッシュは常に1つの粒度を共有します。",
  diceNote:"元の絵がそのまま天面に貼られます。正方形の絵にサイコロの目を描けば、そのままサイコロになります。",
  sphere:"膨らみ", sphereNote:"断面が円弧になる膨らませ方です。丸い絵で1.00にするとほぼ真球になり、上げると縦長、下げると平たい円盤に近づきます。",
  spin:"自動回転",
  secFinish:"仕上げ",
- remesh:"ポリゴン数", remeshNote:"形状計算は常に最も細かい格子で行い、このスライダーは仕上がりメッシュの密度だけを決めます。メッシュはどの密度でも一様な規則ひとつで作られ、局所的な継ぎ足しはありません。1%は、絵のパーツが消えない最も粗い密度です。その下限は絵ごとに決まり、下限より上では選んだ密度がそのまま使われます。平らな面と本来の曲面とのずれは生成のたびに実測されていて、実用域の密度では全面で絵の1ピクセルの何分の一かに収まります。",
- howTitle:"形の作り方", howBody:"高さは輪郭からの正確な距離場（距離）から作り、平滑化と穴埋めをしてあるので、寄って見ても表面が均されています。ぬいぐるみ型と球体では、表・裏・その間の曲面までを距離場から一様なメッシュで取り直すため、縁だけの帯はなく、三角形の粗さが全面で揃います。絵は頂点のUVからは読まず、画面のピクセルごとに表面上の平面位置を求めて表・裏2枚のテクスチャから読み、曲面では深さに応じて両者を混ぜます。テクスチャは2枚だけで側面専用のチャートはなく、絵の出方はメッシュの割り方に依存しません。ダイス型は平面と面取りの縁を持つ従来の作りのままで、側壁には輪郭の縁の色が引き伸ばされて出ます。一度作った形は覚えていて、スライダーを戻すと再計算せずすぐ表示します。",
+ remesh:"ポリゴン数", remeshNote:"モデル全体の粒度を決めるスライダーはこれひとつです：G（目標の辺の長さ、元の絵のピクセル単位）を等比のはしごで変えます。輪郭の多角形は同じGから導いた許容量τ = G/4で簡略化され、その内側も同じ辺の長さで三角に割られるので、ポリゴン数は「その粒度がこの絵ではいくつになるか」という結果でしかありません。1%は、絵のパーツが消えない最も粗い粒度です。その下限は、その多角形が形の芯（コア）をすべて含み、かつ三角分割が各パーツの幅に頂点約2列を保てる最大のGとして、メッシュが作られるのと同じ場で判定されます。下限より上では、選んだ粒度がそのまま使われます。",
+ howTitle:"形の作り方", howBody:"輪郭の多角形がメッシュの基盤です。シルエットのループごと（外周も穴も）に、元の絵の原寸解像度で多角形に簡略化します：少数のアンカー点（Douglas–Peucker＋角には必ず置くアンカーで耳の先端や角が輪郭の上に正確に乗り、さらにしっぽの先端のような広い弧の極点も守ります）を直線でつなぎ、描かれた輪郭に対して検証したものです。ポリゴン数スライダーが決めるのは粒度G（目標の辺の長さ、元の絵のピクセル単位）ひとつで、多角形の簡略化の許容量はτ = G/4とGから導かれるため、輪郭の頂点数とメッシュの大きさは1つの数字で決まります。多角形の内側には規則正しい三角格子（間隔はおよそ0.8·G、格子点は輪郭から間隔の0.3倍以上離して置きます）を種まきし、その格子点ごと拘束Delaunay分割で三角化します。内側は格子の列として整って読め、不揃いになるのは輪郭からおよそ1G幅の縁の帯だけです。最小角およそ28°への品質調整は残りますが、役割は補修だけになりました：角度の条件を満たさない三角（主にその縁の帯にあります）を割るだけで、メッシュの密度は決めません。表と裏は多角形の縁の頂点を共有して、距離場からの既存の膨らみ計算で持ち上がります。だからシルエットはどの設定でも多角形そのもので、一番粗い設定ではモデルが文字どおりその多角形——耳まで尖った多角形——になります。絵は頂点のUVからは読まず、画面のピクセルごとに表面上の平面位置を求めて表・裏2枚のテクスチャから読み、曲面では深さに応じて両者を混ぜます。テクスチャは2枚だけで側面専用のチャートはなく、絵の出方はメッシュの割り方に依存しません。サイコロ型は輪郭の作り方が別で、平面と面取りの縁を持つ従来の作りのままです。側壁には輪郭の縁の色が引き伸ばされて出ます。一度作った形は覚えていて、スライダーを戻すと再計算せずすぐ表示します。",
  secPreview:"表示の確認", meshOff:"通常", meshOverlay:"重ねる", meshWire:"ワイヤーのみ", flat:"フラットシェーディング",
  meshNote:"三角形分割そのものを表示します。ワイヤーとフラットシェーディングを組み合わせると、へこみが形状か陰影か切り分けられます。どちらも表示だけで、GLBには影響しません。",
  secMaterial:"材質", matMatte:"つや消しプラ", matGloss:"つや有りプラ", matWood:"木", matCloth:"布", matMetal:"金属",
@@ -17638,8 +20030,8 @@ if (jaB) jaB.addEventListener('click', function(){ setLang('ja'); });
 var rb = document.getElementById('readmeBtn');
 if (rb) rb.addEventListener('click', function(){
   var md = [
-   '# MOKOMOKO 3D Generator','','A simple 3D model maker, built by a 2D graphic artist who couldn\'t make sense of Blender.','','Turn a 2D illustration into a puffy 3D model and export it as GLB — entirely in the browser.','','**Version: v0.3.5 (Beta)** — beta software, still in active development: features and behavior may change.','',
-   '## Features','- Plush / Dice / Sphere inflation modes','- Adjustable polygon count: one uniform mesh rule at every density; 1% is the coarsest density at which no part of the drawing disappears, and above that floor the chosen density is used exactly as set; surface deviation measured on every build','- Material presets (matte / gloss plastic, wood, cloth, metal) with generated normal maps','- Back side: solid color, mirrored front, back artwork, or pattern tile','- Texture painting: one transparent layer on each of the two pattern pieces (front / back); strokes cross the outline onto the other piece, and paint on the turn splits across both layers by depth; pen pressure supported','- Mesh inspection views (wireframe overlay, flat shading) and clay mode','- GLB export; fur is a separate module (`assets/fur.js`)','',
+   '# MOKOMOKO 3D Generator','','A simple 3D model maker, built by a 2D graphic artist who couldn\'t make sense of Blender.','','Turn a 2D illustration into a puffy 3D model and export it as GLB — entirely in the browser.','','**Version: v0.4.1 (Beta)** — beta software, still in active development: features and behavior may change.','',
+   '## Features','- Plush / Dice / Sphere inflation modes','- Contour polygon as the mesh foundation: each silhouette loop is simplified at native resolution into a polygon (Douglas–Peucker + mandatory corner anchors + protected broad-arc tips, joined by straight segments); the interior is seeded with a regular triangular lattice (spacing ≈ 0.8·G, held at least 0.3 of a spacing away from the outline) and filled by a constrained Delaunay triangulation of that polygon, with the ~28° minimum-angle refinement kept as a patch only — it no longer sets the density — and the front/back sheets share its rim — the silhouette is the polygon at every setting','- One granularity slider: the Polygon count sets G, the target edge length in art px, on a geometric ladder; the polygon tolerance derives from it as τ = G/4. 1% is the coarsest granularity at which no part of the drawing disappears, judged on the same fields the mesh is built from, and above that floor the chosen granularity is used exactly as set','- Material presets (matte / gloss plastic, wood, cloth, metal) with generated normal maps','- Back side: solid color, mirrored front, back artwork, or pattern tile','- Texture painting: one transparent layer on each of the two pattern pieces (front / back); strokes cross the outline onto the other piece, and paint on the turn splits across both layers by depth; pen pressure supported','- Mesh inspection views (wireframe overlay, flat shading) and clay mode','- GLB export; fur is a separate module (`assets/fur.js`)','',
    '## Usage','Open `index.html` (or serve the folder statically), load a transparent PNG, adjust, and export.','',
    '## Files','- `index.html` — the whole app (UI + geometry + export)','- `assets/three.min.js` — Three.js','- `assets/sample.png` — original sample art drawn from simple geometric shapes; free to redistribute','- `assets/fur.js` — optional fur module (not wired into the preview/export)','',
    '## Tech','Three.js + vanilla JavaScript. No build step; all processing is client-side. No generative AI: every shape is computed by plain code (outline detection, distance fields, meshing) — no 3D-generation model, no external service.','',
