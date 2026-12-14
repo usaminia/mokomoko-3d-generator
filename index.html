@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
-<title>MOKOMOKO 3D Generator v0.8.2 Beta — Turn 2D Art into a Puffy 3D Model (GLB)</title>
+<title>MOKOMOKO 3D Generator v0.8.8 Beta — Turn 2D Art into a Puffy 3D Model (GLB)</title>
 <meta name="description" content="A single-file browser tool that inflates a 2D illustration into a plush-like 3D model and exports GLB. Built with Three.js, no build step.">
 <style>
   :root{
@@ -24,14 +24,20 @@
   html,body{margin:0;height:100%;overflow:hidden}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));display:flex;align-items:stretch;height:100dvh}
   #stageCol{flex:1 1 auto;min-width:0;min-height:0;order:2;display:flex;flex-direction:column}
-  #stage{position:relative;flex:1 1 auto;min-width:0;min-height:0} #stage canvas{display:block}
+  #stage{position:relative;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden} #stage canvas{display:block}
   #lightBar{flex:0 0 auto;display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;background:var(--panel);border-top:1px solid var(--line);padding:6px 14px calc(6px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));font-size:12.5px;line-height:1.4}
   #lightBar .lb-title{font-weight:800;white-space:nowrap}
-  #lightBar .lb-group{display:flex;align-items:center;gap:7px;flex:1 1 170px;min-width:150px;max-width:340px}
+  #lightBar .lb-group{display:flex;align-items:center;gap:7px;flex:1 1 200px;min-width:170px;max-width:360px}
   #lightBar .lb-group label{white-space:nowrap}
-  #lightBar input[type=range]{flex:1 1 90px;min-width:70px;accent-color:var(--accent);height:30px;margin:0}
-  #lightBar .val{flex:0 0 34px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-soft)}
+  #lightBar input[type=range]{flex:1 1 90px;min-width:56px;accent-color:var(--accent);height:30px;margin:0}
+  #lightBar .val{flex:0 0 38px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-soft)}
   #lightBar #lightReset{min-height:30px;padding:3px 14px;font-size:12.5px;white-space:nowrap;margin-left:auto}
+  #lightBar .lb-check{display:flex;align-items:center;gap:5px;white-space:nowrap;cursor:pointer;min-height:30px}
+  #lightBar .lb-check input{width:16px;height:16px;accent-color:var(--accent);margin:0;flex:0 0 auto}
+  #lightBar .lb-sources{display:flex;align-items:center;gap:2px 12px;flex-wrap:wrap;min-width:0}
+  #lightBar .lb-src{font-size:12px;color:var(--ink-soft);min-height:28px}
+  #lightBar .lb-src input{width:15px;height:15px}
+  #lightBar .lb-check input:not(:checked)+span{opacity:.55}
   #dropHint{position:fixed;inset:0;display:none;place-items:center;z-index:30;pointer-events:none;background:rgba(199,91,40,.13);border:3px dashed var(--accent);border-radius:18px;margin:10px;font-size:20px;font-weight:700;color:var(--accent)}
   body.dragging #dropHint{display:grid}
   #panel{position:relative;order:1;flex:0 0 min(356px,calc(100vw - 24px));z-index:10;height:calc(100dvh - 24px);margin:12px 0 12px 12px;overflow-y:auto;overscroll-behavior:contain;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:16px 16px 14px;font-size:13.5px;line-height:1.55}
@@ -135,11 +141,13 @@
   @media (max-width:560px){ #viewHint{display:none} }
   @media (max-width:820px){
     body{flex-direction:column;height:100dvh}
-    #panel{flex:0 1 auto;width:auto;height:auto;max-height:40dvh;margin:8px 8px 0}
+    #panel{flex:0 1 auto;width:auto;height:auto;max-height:36dvh;margin:8px 8px 0}
     #stageCol{flex:1 1 auto;min-height:0}
     #stage{min-height:0}
     #lightBar{gap:4px 10px;padding:5px 10px calc(5px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)))}
+    #lightBar input[type=range]{height:26px}
     #lightBar .lb-group{flex:1 1 100%;min-width:0;max-width:none;order:2}
+    #lightBar .lb-sources{flex:1 1 100%;order:3}
     #lightBar #lightReset{order:1}
     #bonesDock{flex:0 1 auto;width:auto;height:auto;max-height:36dvh;margin:0 8px 8px}
     #bonesDock.closed{flex-basis:auto;width:auto;height:52px;max-height:52px}
@@ -154,12 +162,12 @@
 </script>
 </head>
 <body>
-<div id="stageCol"><div id="stage"><div id="viewHint" data-i18n="viewHint">Drag to rotate — vertical drags loop all the way over · Scroll / pinch to zoom · Double-click resets the view · Drag straight or Shift+drag to lock the rotation axis</div><div id="paintRing" hidden></div><div id="paintStage" hidden><canvas id="paintCanvas" width="64" height="64"></canvas><div id="paintHint" data-i18n="paintHint">Strokes crossing the outline continue onto the other piece at the same spot.</div></div></div><div id="lightBar" role="group" aria-label="Light angle"><span class="lb-title" data-i18n="lightAngle">Light angle</span><div class="lb-group"><label for="lightAz" data-i18n="lightH">Horizontal</label><input type="range" id="lightAz" min="0" max="360" step="1" value="40"><span class="val" id="lightAzVal">40°</span></div><div class="lb-group"><label for="lightEl" data-i18n="lightV">Vertical</label><input type="range" id="lightEl" min="-80" max="80" step="1" value="42"><span class="val" id="lightElVal">42°</span></div><button id="lightReset" data-i18n="lightReset">Reset light</button></div></div>
+<div id="stageCol"><div id="stage"><div id="viewHint" data-i18n="viewHint">Drag to rotate — vertical drags loop all the way over · Scroll / pinch to zoom · Double-click resets the view · Drag straight or Shift+drag to lock the rotation axis</div><div id="paintRing" hidden></div><div id="paintStage" hidden><canvas id="paintCanvas" width="64" height="64"></canvas><div id="paintHint" data-i18n="paintHint">Strokes crossing the outline continue onto the other piece at the same spot.</div></div></div><div id="lightBar" role="group" aria-label="Light angle"><span class="lb-title" data-i18n="lightAngle">Light angle</span><div class="lb-group"><label for="lightAz" data-i18n="lightH">Horizontal</label><input type="range" id="lightAz" min="0" max="360" step="1" value="40"><span class="val" id="lightAzVal">40°</span></div><div class="lb-group"><label for="lightEl" data-i18n="lightV">Vertical</label><input type="range" id="lightEl" min="-90" max="90" step="1" value="42"><span class="val" id="lightElVal">42°</span></div><div class="lb-group"><label for="lightFb" data-i18n="lightFB">Front–back</label><input type="range" id="lightFb" min="-180" max="180" step="1" value="0"><span class="val" id="lightFbVal">0°</span></div><div class="lb-group"><label for="lightBright" data-i18n="lightBright">Brightness</label><input type="range" id="lightBright" min="20" max="200" step="1" value="100"><span class="val" id="lightBrightVal">100%</span></div><div class="lb-sources" role="group" aria-label="Light sources"><label class="lb-check lb-src"><input type="checkbox" id="lightKeyOn" checked><span data-i18n="lightKey">Key</span></label><label class="lb-check lb-src"><input type="checkbox" id="lightFillOn" checked><span data-i18n="lightFill">Fill</span></label><label class="lb-check lb-src"><input type="checkbox" id="lightRimOn" checked><span data-i18n="lightRim">Rim</span></label><label class="lb-check lb-src"><input type="checkbox" id="lightHemiOn" checked><span data-i18n="lightHemi">Hemisphere</span></label><label class="lb-check lb-src"><input type="checkbox" id="lightEnvOn" checked><span data-i18n="lightEnv">Environment</span></label></div><label class="lb-check"><input type="checkbox" id="lightMarkerToggle" checked><span data-i18n="lightMarker">Light marker</span></label><button id="lightReset" data-i18n="lightReset">Reset light</button></div></div>
 <div id="dropHint" data-i18n="dropHint">Drop an image here</div>
 
 <aside id="panel">
   <button id="collapseBtn" aria-label="Toggle panel">－</button>
-  <h1><span data-i18n="title">MOKOMOKO 3D Generator</span><span class="badge" data-i18n="badgeVer">v0.8.2 Beta</span></h1>
+  <h1><span data-i18n="title">MOKOMOKO 3D Generator</span><span class="badge" data-i18n="badgeVer">v0.8.8 Beta</span></h1>
   <details class="fold">
     <summary data-i18n="noteToggle">About</summary>
     <p class="sub" data-i18n="subtitle">Turn a 2D illustration into a puffy 3D model and export it as GLB. Everything is computed locally in your browser — no uploads, no build step, and no generative AI: plain code builds every shape.</p>
@@ -5500,7 +5508,20 @@ controls = (function(){
 // light rig normalised to ≈1.0 total on a front-facing surface
 // (v0.6.1): key 0.95 + fill 0.30 + hemisphere 0.45 + env 0.23, so the
 // preview shows the artwork's colours rather than a lifted wash.
-scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cbb2, 0.45));
+// (v0.8.3): peak gain tamed — hemisphere 0.30, env 0.15, rim 0.30 —
+// so up/key-facing normals stop clipping pale colours to white.
+// (v0.8.4): the Brightness slider scales the WHOLE rig uniformly
+// from these stored base values (lights + envMapIntensity at every
+// preview material site), preserving the rig's internal balance.
+// Preview only — the factor never reaches the GLB export, whose
+// materials are plain pbrMetallicRoughness JSON with no light or
+// env terms. At 100% every value below is used exactly as stored,
+// so the default render is bit-identical to v0.8.3.
+var LIGHT_BASE = { key: 0.95, fill: 0.30, hemi: 0.30, rim: 0.30, env: 0.15 };
+var lightBrightFactor = 1;
+function lightToggleOn(id){ var el = $(id); return !el || !!el.checked; }
+function currentEnvIntensity(){ return lightToggleOn('lightEnvOn') ? LIGHT_BASE.env * lightBrightFactor : 0; }
+var hemi = new THREE.HemisphereLight(0xffffff, 0xd8cbb2, LIGHT_BASE.hemi); scene.add(hemi);
 // image-based light so the metal preset reads as metal, not black.
 // Built lazily (see initEnv) — PMREM generation is far too heavy to
 // sit on the page's first paint.
@@ -5512,23 +5533,139 @@ function initEnv(){
     var pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
     if (state.body) state.body.mesh.material.forEach(function(m){ m.needsUpdate = true; });
+    // the environment arrives late (1.5 s in, real-GPU pages
+    // only): re-assert the rig from the sliders so the new
+    // image-based light honours the current brightness
+    // instead of meeting materials at whatever intensity
+    // they happened to be born with (v0.8.6)
+    applyLightRig(false);
+    poke();
   } catch (e) { /* lights alone still work */ }
 }
-var key = new THREE.DirectionalLight(0xfff2dd, 0.95); key.position.set(2.5, 3.5, 3); scene.add(key);
-var fill = new THREE.DirectionalLight(0xdde8ff, 0.30); fill.position.set(-3, 1.5, 2); scene.add(fill);
-var rim = new THREE.DirectionalLight(0xffffff, 0.40); rim.position.set(0, 2.5, -3); scene.add(rim);
+var key = new THREE.DirectionalLight(0xfff2dd, LIGHT_BASE.key); key.position.set(2.5, 3.5, 3); scene.add(key);
+var fill = new THREE.DirectionalLight(0xdde8ff, LIGHT_BASE.fill); fill.position.set(-3, 1.5, 2); scene.add(fill);
+var rim = new THREE.DirectionalLight(0xffffff, LIGHT_BASE.rim); rim.position.set(0, 2.5, -3); scene.add(rim);
+
+/* ---------- key-light position marker (v0.8.6) ----------
+   A small sun-like dot sitting exactly where the key light
+   sits, with a thin line pointing back toward the model
+   centre, so the light's direction can be read off the stage
+   at a glance. Display only, fenced in like the sculpt
+   highlight: it lives directly on the scene (never inside the
+   model group), its raycast is a no-op so paint / sculpt /
+   orbit picking can never land on it, its materials are
+   flagged rigFree so the brightness traverse leaves them
+   alone, and the GLB export — built from the body's geometry
+   only — never sees it. It marks a direction: the dot rides
+   on the key light's direction at a fixed radius from the
+   centre (the light's own distance would park it behind the
+   camera at the default view), sliding in along the same ray
+   only as far as the current framing requires to keep it
+   visible; orbiting and zooming carry it like any other
+   world point. */
+var lightMarkerOn = true;
+var KEY_MARKER_RADIUS = 2.2;   // the dot's fixed distance from the model centre
+var KEY_MARKER_LINE_END = 1.5; // the line stops this far out, clear of the model
+var lightMarker = new THREE.Group();
+var lmDotMat = new THREE.MeshBasicMaterial({ color: 0xffc978 });
+lmDotMat.userData.rigFree = true;
+var lmDot = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), lmDotMat);
+var lmHaloMat = new THREE.MeshBasicMaterial({ color: 0xffc978, transparent: true, opacity: 0.16, depthWrite: false });
+lmHaloMat.userData.rigFree = true;
+var lmHalo = new THREE.Mesh(new THREE.SphereGeometry(1.73, 20, 14), lmHaloMat);
+lmDot.add(lmHalo);
+var lmLineGeo = new THREE.BufferGeometry();
+lmLineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+var lmLineMat = new THREE.LineBasicMaterial({ color: 0xffc978, transparent: true, opacity: 0.45 });
+lmLineMat.userData.rigFree = true;
+var lmLine = new THREE.Line(lmLineGeo, lmLineMat);
+lmLine.frustumCulled = false;
+lightMarker.add(lmDot); lightMarker.add(lmLine);
+lightMarker.traverse(function(o){ o.raycast = function(){}; });
+scene.add(lightMarker);
+var lmScratch = new THREE.Vector3(), lmFwd = new THREE.Vector3();
+function updateLightMarker(){
+  lightMarker.visible = lightMarkerOn;
+  if (!lightMarkerOn) return;
+  var keyOn = lightToggleOn('lightKeyOn');
+  if (keyOn){
+    lmDotMat.color.setHex(0xffc978);
+    lmHaloMat.color.setHex(0xffc978); lmHaloMat.opacity = 0.16;
+    lmLineMat.color.setHex(0xffc978); lmLineMat.opacity = 0.45;
+  } else {
+    lmDotMat.color.setHex(0x8a8f98);
+    lmHaloMat.color.setHex(0x8a8f98); lmHaloMat.opacity = 0.08;
+    lmLineMat.color.setHex(0x8a8f98); lmLineMat.opacity = 0.22;
+  }
+  var d = key.position, L = d.length() || 1;
+  var ux = d.x / L, uy = d.y / L, uz = d.z / L;
+  // The dot rides the key direction at KEY_MARKER_RADIUS —
+  // but the stage's default framing is tight (fov 40° at a
+  // camera distance of ~3.7), and a direction 40°+ off the
+  // view axis is outside the frame at ANY radius beyond the
+  // model itself, the default up-front key included. So when
+  // the full-radius point would fall outside the frame, the
+  // dot slides in along the same direction ray until it is
+  // visible: the direction it reports stays exact, only the
+  // distance yields to the framing. Zoom out or orbit and it
+  // settles back at the full radius.
+  var R = KEY_MARKER_RADIUS;
+  camera.updateMatrixWorld();
+  camera.getWorldDirection(lmFwd);
+  for (var i = 0; i < 10; i++){
+    lmScratch.set(ux * R, uy * R, uz * R);
+    var inFront = lmScratch.x * lmFwd.x + lmScratch.y * lmFwd.y + lmScratch.z * lmFwd.z
+      > camera.position.x * lmFwd.x + camera.position.y * lmFwd.y + camera.position.z * lmFwd.z;
+    lmScratch.project(camera);
+    if (inFront && Math.abs(lmScratch.x) <= 0.86 && Math.abs(lmScratch.y) <= 0.86 && lmScratch.z < 1) break;
+    R *= 0.88;
+  }
+  lmDot.position.set(ux * R, uy * R, uz * R);
+  // the dot's world size follows its distance from the
+  // camera, so its screen size stays small and constant —
+  // a fixed world radius balloons when the framing clamp
+  // pulls the dot in close
+  lmDot.scale.setScalar(camera.position.distanceTo(lmDot.position) * 0.028);
+  var p = lmLineGeo.attributes.position;
+  // from just inside the dot toward the centre, stopping
+  // clear of the model so the line never stabs into it
+  var lEnd = Math.max(0.85, Math.min(KEY_MARKER_LINE_END, R - 0.6));
+  p.setXYZ(0, ux * (R - 0.32), uy * (R - 0.32), uz * (R - 0.32));
+  p.setXYZ(1, ux * lEnd, uy * lEnd, uz * lEnd);
+  p.needsUpdate = true;
+}
 
 var group = new THREE.Group();
 scene.add(group);
 
+var lastFitW = 0, lastFitH = 0;
 function fitStage(){
   var w = stage.clientWidth || innerWidth, h = stage.clientHeight || innerHeight;
+  if (w === lastFitW && h === lastFitH) return;
+  lastFitW = w; lastFitH = h;
   camera.aspect = w/h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   poke();
 }
 window.addEventListener('resize', fitStage);
+// the stage's height also changes without a window resize —
+// the light bar wrapping to more rows (the v0.8.7 source
+// toggles at narrow widths), the panels above/below it
+// changing height — and a stale canvas height would overflow
+// the stage and paint over the light bar. Track the stage
+// itself so the renderer always matches its real size.
+if (window.ResizeObserver){
+  var fitQueued = false;
+  try { new ResizeObserver(function(){
+    if (fitQueued) return;
+    fitQueued = true;
+    // defer out of the observer's delivery turn: resizing the
+    // renderer synchronously inside it raises a ResizeObserver
+    // loop error on the page
+    requestAnimationFrame(function(){ fitQueued = false; fitStage(); });
+  }).observe(stage); } catch (e) { /* resize listener still covers window changes */ }
+}
 // render on demand: software rasterizers stall if the loop never idles,
 // and nothing moves unless the user (or a rebuild) pokes the scene
 var lastPoke = performance.now();
@@ -5537,12 +5674,33 @@ if (controls.addEventListener) controls.addEventListener('change', poke);
 ['pointerdown', 'wheel', 'touchstart', 'input', 'click'].forEach(function(ev){
   window.addEventListener(ev, poke, { passive: true });
 });
+var loopErrShown = false;
 renderer.setAnimationLoop(function(){
-  if (!controls.autoRotate && performance.now() - lastPoke > 1500) return;
-  controls.update();
-  renderer.render(scene, camera);
-  if (typeof boneEdit !== 'undefined' && boneEdit.active) drawBoneOverlay();
+  // one bad frame must never kill the loop: an exception
+  // escaping this callback stops three.js re-queueing it,
+  // which would freeze the stage on a stale frame while the
+  // DOM (slider labels included) kept updating — the exact
+  // shape of the v0.8.5 light-bar report. Catch, surface the
+  // first error, and keep looping (v0.8.6).
+  try {
+    if (!controls.autoRotate && performance.now() - lastPoke > 1500) return;
+    // the light rig is re-asserted from the slider DOM before
+    // every rendered frame, so no session history — materials
+    // rebuilt by paint / clay / presets, the environment
+    // arriving late, a shown GLB — can leave the applied
+    // light diverged from the displayed slider state
+    applyLightRig(false);
+    controls.update();
+    renderer.render(scene, camera);
+    if (typeof boneEdit !== 'undefined' && boneEdit.active) drawBoneOverlay();
+  } catch (err) {
+    if (!loopErrShown){
+      loopErrShown = true;
+      try { showErr(err); } catch (e2) { /* the error line itself is best-effort */ }
+    }
+  }
 });
+
 
 /* ================= image processing ================= */
 var PROC_MAX = 220; // processing grid max dimension (px): shape computation always runs at this densest grid; the final polygon count is decided afterwards by the remesh slider
@@ -10857,7 +11015,7 @@ function makeBodyMaterials(geoHint){
     var clayMat = function(){
       return new THREE.MeshStandardMaterial({
         color: CLAY_COLOR, roughness: CLAY_ROUGH, metalness: 0.0,
-        side: THREE.DoubleSide, envMapIntensity: 0.23
+        side: THREE.DoubleSide, envMapIntensity: currentEnvIntensity()
       });
     };
     if (hasBand) return [clayMat(), clayMat(), clayMat()];
@@ -10886,7 +11044,7 @@ function makeBodyMaterials(geoHint){
     normalMap: fNrmTex,
     normalScale: new THREE.Vector2(bv, bv),
     roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-    envMapIntensity: 0.23
+    envMapIntensity: currentEnvIntensity()
   });
   var back;
   if (state.backMode === 'mirror'){
@@ -10894,7 +11052,7 @@ function makeBodyMaterials(geoHint){
       map: fMapTex, normalMap: fNrmTex,
       normalScale: new THREE.Vector2(bv, bv),
       roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-      envMapIntensity: 0.23
+      envMapIntensity: currentEnvIntensity()
     });
   } else if (state.backMode === 'art' && state.backArt && state.backArt.texture){
     var bNrmTex = state.backArt.normalTex;
@@ -10907,14 +11065,14 @@ function makeBodyMaterials(geoHint){
       map: bMapTex, normalMap: bNrmTex,
       normalScale: new THREE.Vector2(bv, bv),
       roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-      envMapIntensity: 0.23
+      envMapIntensity: currentEnvIntensity()
     });
   } else if (state.backMode === 'tile' && state.backTile && state.backTile.texture){
     back = new THREE.MeshStandardMaterial({
       map: state.backTile.texture, normalMap: state.backTile.normalTex,
       normalScale: new THREE.Vector2(bv, bv),
       roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-      envMapIntensity: 0.23
+      envMapIntensity: currentEnvIntensity()
     });
   } else {
     // solid back (colour mode, or art / tile with nothing
@@ -10932,13 +11090,13 @@ function makeBodyMaterials(geoHint){
         map: sbTex.tex, normalMap: sbTex.nrmTex,
         normalScale: new THREE.Vector2(bv, bv),
         roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-        envMapIntensity: 0.23
+        envMapIntensity: currentEnvIntensity()
       });
     } else {
       back = new THREE.MeshStandardMaterial({
         color: state.img.edgeColor.clone().multiplyScalar(0.94),
         roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-        envMapIntensity: 0.23
+        envMapIntensity: currentEnvIntensity()
       });
     }
   }
@@ -10949,7 +11107,7 @@ function makeBodyMaterials(geoHint){
       map: bandBaseTex(true), normalMap: bandBaseTex(false),
       normalScale: new THREE.Vector2(bv, bv),
       roughness: mp.rough, metalness: mp.metal, side: THREE.DoubleSide,
-      envMapIntensity: 0.23
+      envMapIntensity: currentEnvIntensity()
     });
     return [front, bandMat, back];
   }
@@ -18853,34 +19011,161 @@ $('flatBtn').addEventListener('click', function(){
   applyMeshView();
   poke();
 });
-/* ---------- preview light direction ----------
-   The key light rides a sphere around the model centre (the
-   origin its target already points at) at its original distance;
-   only the direction changes. Fill, rim and hemisphere lights are
-   untouched. Preview only: the light never enters the geometry,
-   the textures or the GLB export, and the setting lives only
-   until the page is reloaded or Reset is pressed. */
+/* ---------- preview light direction + brightness ----------
+   The Horizontal / Vertical sliders ride the key light on a
+   sphere around the model centre (the origin its target already
+   points at) at its original distance; only the direction
+   changes — fill, rim and hemisphere positions are untouched.
+   (v0.8.5): the sphere is now fully reachable. Before, Vertical
+   clamped at ±80°, so the light always kept a horizontal ring of
+   R·cos80° ≈ 0.17R: directly above (0,+R,0) and directly below
+   (0,−R,0) were unreachable, and at Horizontal 0° that leftover
+   ring sat in front (+z), so the front face kept catching the
+   key however far Vertical was dragged. Vertical now spans the
+   full −90°…+90° (the poles are exact), and a third slider,
+   Front–back, pitches the resulting position around the model's
+   left–right (x) axis through a full ±180° — front → top →
+   behind → bottom — so any direction on the sphere is reachable
+   and the behind/under positions are one drag away. At the
+   defaults (40° / 42° / 0°) the composed position is exactly the
+   pre-v0.8.5 one, so the default render is unchanged.
+   The Brightness slider (v0.8.4) instead scales the whole rig
+   uniformly from LIGHT_BASE: key, fill, rim and hemisphere
+   intensities, plus envMapIntensity on every live preview
+   material (body, clay and band materials, the unified TT
+   material, and any shown-GLB material — all are in the scene,
+   so one traverse reaches them; materials created later are
+   born with currentEnvIntensity()). The two compose: direction
+   moves the key light only, brightness scales everything.
+   Preview only: neither setting ever enters the geometry, the
+   textures or the GLB export (whose materials carry no light
+   or env terms at all), and both live only until the page is
+   reloaded or Reset is pressed.
+   (v0.8.6): ONE apply path for the whole rig. Before, direction
+   and brightness were applied by two separate functions, each
+   reading only its own sliders, and nothing ever re-asserted
+   the rig afterwards — so any session event that rebuilt
+   materials or brought the environment in late (paint
+   composites, clay / preset swaps, the PMREM environment that
+   only real-GPU pages ever load) could leave the live scene
+   holding values the bar no longer showed, with no way back
+   short of touching a slider again. applyLightRig now reads
+   all four sliders and sets everything — key position, all
+   intensities, envMapIntensity across the scene, and the
+   light marker — and the render loop re-asserts it before
+   every frame, so the applied light cannot stay diverged
+   from the displayed state whatever the session history.
+   (v0.8.7): per-source on/off toggles (Key / Fill / Rim /
+   Hemisphere / Environment) are part of that same rig state.
+   applyLightRig reads the five checkboxes every frame too:
+   OFF zeroes that source (light intensity 0, or
+   envMapIntensity 0 scene-wide for Environment via
+   currentEnvIntensity), ON restores base × Brightness, so
+   Brightness still scales whichever sources are on and the
+   balance among them is preserved. A late-arriving
+   environment therefore respects the Environment toggle, and
+   materials born while it is off are born at 0. Reset
+   restores all five toggles ON. When Key is OFF the marker
+   is dimmed grey so it does not imply an active light.
+   (v0.8.8): the env term is applied at the scene level too
+   (scene.environmentIntensity = currentEnvIntensity()).
+   three r186 only honours material.envMapIntensity for
+   materials carrying their own envMap; scene.environment
+   materials take the uniform from scene.environmentIntensity
+   (default 1), so the traverse alone left the environment
+   pinned at 1.0 after initEnv — the toggles and Brightness
+   could not govern it on real-GPU pages. Both levels are now
+   set from the one rig value in the one apply path.
+   Preview only, like the rest of the rig. */
 var KEY_HOME = key.position.clone();
 var KEY_DIST = KEY_HOME.length();
 var KEY_AZ0 = Math.round(Math.atan2(KEY_HOME.x, KEY_HOME.z) * 180 / Math.PI);
 var KEY_EL0 = Math.round(Math.asin(KEY_HOME.y / KEY_DIST) * 180 / Math.PI);
-function applyLight(){
-  var az = parseFloat($('lightAz').value) * Math.PI / 180;
-  var el = parseFloat($('lightEl').value) * Math.PI / 180;
-  key.position.set(
-    KEY_DIST * Math.cos(el) * Math.sin(az),
-    KEY_DIST * Math.sin(el),
-    KEY_DIST * Math.cos(el) * Math.cos(az));
-  poke();
+function rigEnvTraverse(obj){
+  var ms = obj.material;
+  if (!ms) return;
+  var env = currentEnvIntensity();
+  if (Array.isArray(ms)) ms.forEach(function(m){ if (m && !m.userData.rigFree && 'envMapIntensity' in m) m.envMapIntensity = env; });
+  else if (!ms.userData.rigFree && 'envMapIntensity' in ms) ms.envMapIntensity = env;
 }
+function applyLightRig(pokeIt){
+  var azD = parseFloat($('lightAz').value);
+  var elD = parseFloat($('lightEl').value);
+  var fbD = parseFloat($('lightFb').value);
+  if (azD === KEY_AZ0 && elD === KEY_EL0 && fbD === 0){
+    // the displayed defaults ARE the stored home position:
+    // copy it exactly (the default angles are rounded degrees,
+    // so recomputing would sit a hair off it and the default
+    // render would drift from every earlier version's)
+    key.position.copy(KEY_HOME);
+  } else {
+    var az = azD * Math.PI / 180;
+    var el = elD * Math.PI / 180;
+    var fb = fbD * Math.PI / 180;
+    var x = KEY_DIST * Math.cos(el) * Math.sin(az);
+    var y = KEY_DIST * Math.sin(el);
+    var z = KEY_DIST * Math.cos(el) * Math.cos(az);
+    // Front–back: pitch around the x axis (fb = 0 is the
+    // identity, so the defaults reproduce the pre-v0.8.5
+    // position exactly).
+    var cf = Math.cos(fb), sf = Math.sin(fb);
+    key.position.set(x, y * cf - z * sf, y * sf + z * cf);
+  }
+  var v = parseFloat($('lightBright').value);
+  lightBrightFactor = (isFinite(v) ? v : 100) / 100;
+  key.intensity = lightToggleOn('lightKeyOn') ? LIGHT_BASE.key * lightBrightFactor : 0;
+  fill.intensity = lightToggleOn('lightFillOn') ? LIGHT_BASE.fill * lightBrightFactor : 0;
+  rim.intensity = lightToggleOn('lightRimOn') ? LIGHT_BASE.rim * lightBrightFactor : 0;
+  hemi.intensity = lightToggleOn('lightHemiOn') ? LIGHT_BASE.hemi * lightBrightFactor : 0;
+  // (v0.8.8) the environment term ALSO has to be driven at
+  // the scene level. In the bundled three.js (r186) the
+  // renderer's uniform refresh copies material.envMapIntensity
+  // into the shader ONLY when the material carries its own
+  // envMap; for a material lit by scene.environment (every
+  // preview material here — none owns an envMap) it overwrites
+  // the uniform with scene.environmentIntensity, whose default
+  // is 1. So from the moment initEnv landed the PMREM
+  // environment, the rig's env term was pinned at 1.0 — about
+  // 6.7x the designed 0.15 — no matter what the traverse below
+  // wrote into the materials: the Environment toggle and the
+  // env share of Brightness did nothing, and the 1.0 IBL wash
+  // swamped the other toggles' effect on the front (the
+  // fixed "actress light", and the brighten ~1.5 s after open
+  // when the environment arrives). Software-GL pages never
+  // build the environment, so no probe ever saw this path.
+  // Drive the scene knob from the same rig value, every
+  // frame, in the same single apply path; the traverse below
+  // still governs any material that owns an envMap.
+  if ('environmentIntensity' in scene) scene.environmentIntensity = currentEnvIntensity();
+  scene.traverse(rigEnvTraverse);
+  updateLightMarker();
+  if (pokeIt !== false) poke();
+}
+function applyLight(){ applyLightRig(true); }
+function applyBrightness(){ applyLightRig(true); }
 bindSlider('lightAz', 'lightAzVal', function(v){ return Math.round(v) + '°'; }, applyLight);
 bindSlider('lightEl', 'lightElVal', function(v){ return Math.round(v) + '°'; }, applyLight);
+bindSlider('lightFb', 'lightFbVal', function(v){ return Math.round(v) + '°'; }, applyLight);
+bindSlider('lightBright', 'lightBrightVal', function(v){ return Math.round(v) + '%'; }, applyBrightness);
 $('lightReset').addEventListener('click', function(){
   $('lightAz').value = KEY_AZ0;
   $('lightEl').value = KEY_EL0;
+  $('lightFb').value = 0;
+  $('lightBright').value = 100;
   $('lightAzVal').textContent = KEY_AZ0 + '°';
   $('lightElVal').textContent = KEY_EL0 + '°';
-  key.position.copy(KEY_HOME);
+  $('lightFbVal').textContent = '0°';
+  $('lightBrightVal').textContent = '100%';
+  ['lightKeyOn','lightFillOn','lightRimOn','lightHemiOn','lightEnvOn'].forEach(function(id){ var el = $(id); if (el) el.checked = true; });
+  applyLightRig(true);
+});
+['lightKeyOn','lightFillOn','lightRimOn','lightHemiOn','lightEnvOn'].forEach(function(id){
+  var el = $(id);
+  if (el) el.addEventListener('change', function(){ applyLightRig(true); });
+});
+$('lightMarkerToggle').addEventListener('change', function(e){
+  lightMarkerOn = !!e.target.checked;
+  updateLightMarker();
   poke();
 });
 $('clayBtn').addEventListener('click', function(){
@@ -19451,7 +19736,7 @@ function ttMakeMaterial(){
   };
   var mat = new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.95, metalness: 0.0,
-    side: THREE.DoubleSide, envMapIntensity: 0.23
+    side: THREE.DoubleSide, envMapIntensity: currentEnvIntensity()
   });
   mat.onBeforeCompile = function(shader){
     for (var k in TT.uniforms) shader.uniforms[k] = TT.uniforms[k];
@@ -20101,7 +20386,7 @@ function ttShowGLB(url){
       var m = new THREE.MeshStandardMaterial({
         roughness: pbr.roughnessFactor != null ? pbr.roughnessFactor : 1,
         metalness: pbr.metallicFactor != null ? pbr.metallicFactor : 0,
-        side: THREE.DoubleSide, envMapIntensity: 0.23
+        side: THREE.DoubleSide, envMapIntensity: currentEnvIntensity()
       });
       if (pbr.baseColorTexture){
         var bt = texObjs[pbr.baseColorTexture.index];
@@ -20163,7 +20448,7 @@ if (!SOFTWARE_GL) setTimeout(initEnv, 1500);
 (function(){
 'use strict';
 var JA = {
- title:"MOKOMOKO 3D Generator", badgeVer:"v0.8.2 ベータ版", subtitle:"2Dイラストを膨らんだ立体にして、GLBで書き出せるツールです。計算はすべてブラウザの中で完結し、アップロードもビルドも不要。3D生成AIは使わず、形はプログラムの計算だけで作ります。",
+ title:"MOKOMOKO 3D Generator", badgeVer:"v0.8.8 ベータ版", subtitle:"2Dイラストを膨らんだ立体にして、GLBで書き出せるツールです。計算はすべてブラウザの中で完結し、アップロードもビルドも不要。3D生成AIは使わず、形はプログラムの計算だけで作ります。",
  noteToggle:"説明",
  step1:"画像", step2:"かたち", step3:"仕上げ", step4:"材質", step5:"書き出し",
  secImage:"画像", pick:"画像を選ぶ", sample:"サンプルで試す",
@@ -20179,7 +20464,7 @@ var JA = {
  remesh:"ポリゴン数", remeshNote:"モデル全体の粒度を決めるスライダーはこれひとつです：G（目標の辺の長さ、元の絵のピクセル単位）を等比のはしごで変えます。輪郭の多角形は同じGから導いた許容量τ = G/4で簡略化され、その内側も同じ辺の長さで三角に割られるので、ポリゴン数は「その粒度がこの絵ではいくつになるか」という結果でしかありません。1%は、絵のパーツが消えない最も粗い粒度です。その下限は、その多角形が形の芯（コア）をすべて含み、かつ三角分割が各パーツの幅に頂点約2列を保てる最大のGとして、メッシュが作られるのと同じ場で判定されます。下限より上では、選んだ粒度がそのまま使われます。",
  howTitle:"形の作り方", howBody:"輪郭の多角形がメッシュの基盤です。シルエットのループごと（外周も穴も）に、元の絵の原寸解像度で多角形に簡略化します：少数のアンカー点（Douglas–Peucker＋角には必ず置くアンカーで耳の先端や角が輪郭の上に正確に乗り、さらにしっぽの先端のような広い弧の極点も守ります）を直線でつなぎ、描かれた輪郭に対して検証したものです。ポリゴン数スライダーが決めるのは粒度G（目標の辺の長さ、元の絵のピクセル単位）ひとつで、多角形の簡略化の許容量はτ = G/4とGから導かれるため、輪郭の頂点数とメッシュの大きさは1つの数字で決まります。多角形の内側には規則正しい三角格子（間隔はおよそ0.8·G、格子点は輪郭から間隔の0.3倍以上離して置きます）を種まきし、その格子点ごと拘束Delaunay分割で三角化します。内側は格子の列として整って読め、不揃いになるのは輪郭からおよそ1G幅の縁の帯だけです。最小角およそ28°への品質調整は残りますが、役割は補修だけになりました：角度の条件を満たさない三角（主にその縁の帯にあります）を割るだけで、メッシュの密度は決めません。表と裏は多角形の縁の頂点を共有して、距離場からの既存の膨らみ計算で持ち上がります。だからシルエットはどの設定でも多角形そのもので、一番粗い設定ではモデルが文字どおりその多角形——耳まで尖った多角形——になります。絵は頂点のUVからは読まず、画面のピクセルごとに表面上の平面位置を求めて表・裏2枚のテクスチャから読み、曲面では深さに応じて両者を混ぜます。テクスチャは2枚だけで側面専用のチャートはなく、絵の出方はメッシュの割り方に依存しません。サイコロ型も同じ多角形の上に作ります：面は設定した厚みのまま平らに、縁は角丸の分だけ面取りされて両面の間の平らな壁へつながり、その壁は多角形自体の点で区切られます。側壁には輪郭の縁の色が引き伸ばされて出ます。一度作った形は覚えていて、スライダーを戻すと再計算せずすぐ表示します。",
  secPreview:"表示の確認", meshOff:"通常", meshOverlay:"重ねる", meshWire:"ワイヤーのみ", flat:"フラットシェーディング",
- lightAngle:"ライトの向き", lightH:"横", lightV:"縦", lightReset:"ライトを戻す",
+ lightAngle:"ライトの向き", lightH:"横", lightV:"縦", lightFB:"前後", lightBright:"明るさ", lightReset:"ライトを戻す", lightMarker:"光源マーカー", lightKey:"キー", lightFill:"フィル", lightRim:"リム", lightHemi:"天球光", lightEnv:"環境光",
  meshNote:"三角形分割そのものを表示します。ワイヤーとフラットシェーディングを組み合わせると、へこみが形状か陰影か切り分けられます。ライトの向きはキーライトをモデルの周りに回すもので、低く横から当てる光は表面をなめるように当たり、へこみや盛り上がりが読み取りやすくなります。どれも表示だけで、GLBには影響しません。",
  secMaterial:"材質", matMatte:"つや消しプラ", matGloss:"つや有りプラ", matWood:"木", matCloth:"布", matMetal:"金属",
  bumpOn:"凹凸をつける", bump:"凹凸", clay:"素体モード",
@@ -20235,7 +20520,7 @@ if (jaB) jaB.addEventListener('click', function(){ setLang('ja'); });
 var rb = document.getElementById('readmeBtn');
 if (rb) rb.addEventListener('click', function(){
   var md = [
-   '# MOKOMOKO 3D Generator','','A simple 3D model maker, built by a 2D graphic artist who couldn\'t make sense of Blender.','','Turn a 2D illustration into a puffy 3D model and export it as GLB — entirely in the browser.','','**Version: v0.8.2 (Beta)** — beta software, still in active development: features and behavior may change.','',
+   '# MOKOMOKO 3D Generator','','A simple 3D model maker, built by a 2D graphic artist who couldn\'t make sense of Blender.','','Turn a 2D illustration into a puffy 3D model and export it as GLB — entirely in the browser.','','**Version: v0.8.8 (Beta)** — beta software, still in active development: features and behavior may change.','',
    '## Features','- Plush / Dice / Sphere inflation modes','- Contour polygon as the mesh foundation: each silhouette loop is simplified at native resolution into a polygon (Douglas–Peucker + mandatory corner anchors + protected broad-arc tips, joined by straight segments); the interior is seeded with a regular triangular lattice (spacing ≈ 0.8·G, held at least 0.3 of a spacing away from the outline) and filled by a constrained Delaunay triangulation of that polygon, with the ~28° minimum-angle refinement kept as a patch only — it no longer sets the density — and the front/back sheets share its rim — the silhouette is the polygon at every setting','- One granularity slider: the Polygon count sets G, the target edge length in art px, on a geometric ladder; the polygon tolerance derives from it as τ = G/4. 1% is the coarsest granularity at which no part of the drawing disappears, judged on the same fields the mesh is built from, and above that floor the chosen granularity is used exactly as set','- Material presets (matte / gloss plastic, wood, cloth, metal) with generated normal maps','- Back side: solid color, mirrored front, back artwork, or pattern tile','- Texture painting: one transparent layer on each of the two pattern pieces (front / back); strokes cross the outline onto the other piece, and paint on the turn splits across both layers by depth; pen pressure supported','- Carve tool (in Paint mode): a signed height field beside the paint layer cuts relief into the derived normal map only — carve in, emboss, or level it back — independent of the colours, so clearing the paint leaves the carving and vice versa; depth 0–0.50 height units, plus a relief overlay that shades the carving alone on the pattern sheet; while a stroke runs, a cyan trajectory line traces the knife path on the model and on the sheet, fading out at stroke end (display only, never exported)','- Sculpt brushes (all shapes — Plush / Dice / Sphere): raise, dent (floored so the faces can never punch through — at the core on Plush / Sphere, where the total thickness never falls below twice the core floor; on Dice the two faces share a single dent budget, so even the thinnest die can be dented fully from one side yet never through — so nothing can be carved away), pinch, smooth, flatten and a graded restore, plus a one-step Clear sculpt. Sculpting is recorded as field edits in the same 2D field as the drawing, so it survives polygon-count changes and is baked into the GLB','- Mesh inspection views (wireframe overlay, flat shading) and clay mode','- GLB export; fur is a separate module (`assets/fur.js`)','',
    '## Usage','Open `index.html` (or serve the folder statically), load a transparent PNG, adjust, and export.','',
    '## Files','- `index.html` — the whole app (UI + geometry + export)','- `assets/three.min.js` — Three.js','- `assets/sample.png` — original sample art drawn from simple geometric shapes; free to redistribute','- `assets/fur.js` — optional fur module (not wired into the preview/export)','',

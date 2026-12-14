@@ -1,6 +1,6 @@
 # MOKOMOKO 3D Generator
 
-**v0.8.2 — Beta**
+**v0.8.8 — Beta**
 
 **▶ Try it in your browser: https://usaminia.github.io/mokomoko-3d-generator/**
 
@@ -77,7 +77,7 @@ content for Steam and asset-store submissions.
 - **Bone editing on the model** — drag joints on the model itself, click a bone line to add a joint, delete, undo, and check poses with a 3-axis rotation gizmo
 - **Clay (untextured) preview mode** for checking the bare form
 - **Wireframe / flat-shading preview** for inspecting the mesh
-- **Colour-faithful preview with an adjustable light** — the preview lighting sums to about the drawn brightness with no tone mapping, so the model shows the art's colours as drawn; horizontal / vertical light-angle sliders in a slim bar directly under the 3D stage check the form under raking light; preview only, never exported
+- **Colour-faithful preview with an adjustable light** — the preview lighting sums to about the drawn brightness with no tone mapping, so the model shows the art's colours as drawn; a slim light bar directly under the 3D stage carries horizontal / vertical / front–back angle sliders (the key light reaches any direction, even directly behind or below), a brightness slider, on/off toggles for each light (key, fill, rim, hemisphere, environment) and a marker that shows where the key light sits; preview only, never exported
 
 ## How the rigging works
 
@@ -133,6 +133,7 @@ Open `index.html` in a browser (or use the GitHub Pages demo), drop a PNG, adjus
 - **Smart Object paint — v0.8.0.** Painting and carving are now kept internally at twice the texture size and rendered down to the texture's size for display and export — the Smart Object arrangement. Fine lines lose most of their stair-stepping and carved grooves keep their full depth and placement in the smaller map; the thinnest single-pixel lines do come out softer, which is the honest price of rendering down. Texture sizes, export size and render cost are unchanged, and the double-size master stays in memory for a possible future full-resolution export.
 - **Sculpting for Dice — v0.8.1.** The sculpt brushes now work on all three shapes. Dice needed one rule of its own: porting the plush core floor would have left almost no dent travel on a thin die, so Dice's two faces share a single dent budget — the corner radius — each side clamped against the other side's current height. A thin die still dents the full budget from one side, and denting the same spot from both sides stops exactly at the shared floor instead of punching through. The wall follows the sheets' rim vertices, so sculpting near the edge never opens a gap.
 - **GLB texture orientation fix — v0.8.2.** Exported UVs now follow the glTF convention, so textures appear correctly in Blender and game engines. The bake had been writing UVs in the tool's own preview convention — the preview never reads the baked UVs, so the flip only showed up outside the tool, with the model's pattern upside down in Blender. The preview, the embedded images and the skin weights are unchanged; only the exported UV coordinates moved.
+- **Preview lighting, completed — v0.8.3–v0.8.8.** A series on the preview light rig. The peak gain was tamed first (up-facing surfaces could still stack the lights past the drawn brightness and clip pale colours to white), then the light bar grew: a Brightness slider (20–200%), full-sphere key positioning (vertical now spans −90° to +90°, plus a Front–back slider, so the light can sit directly behind or directly below the model), a marker in the stage showing where the key light is, and an on/off toggle for each light — key, fill, rim, hemisphere, environment — so the fixed studio lights can be switched away when a truly dark side is wanted. The last step found why the preview could still wash out on real hardware: three.js applies the scene environment's intensity (default 1.0) over the per-material value the tool sets, so the environment light had been running at full strength instead of the designed 0.15, arriving about a second after load. The rig now drives the scene-level intensity too, and pale colours keep their differences. All of it is preview-only; geometry, textures and exports never changed.
 - **Simple motion.** After texture editing: a small motion sequencer, so a drawing can leave the tool as an animated game asset.
 
 ## License
